@@ -1,0 +1,16 @@
+[
+  {"id":"01_sharma_update","step":1,"chat_id":"sharma","label":"Supplier update","file":"01_sharma_update.mp3","transcript":"Sir, PO 448 ka maal kal subah niklega, 6x6 ke 5000 nut, washer parso bhejunga.","voice":"hi-IN-MadhurNeural"},
+  {"id":"02_sharma_yes","step":2,"chat_id":"sharma","label":"Confirm (haan)","file":"02_sharma_yes.mp3","transcript":"Haan sir, sahi hai.","voice":"hi-IN-MadhurNeural"},
+  {"id":"02b_sharma_no","step":2,"chat_id":"sharma","label":"Correct (nahi, 3000)","file":"02b_sharma_no.mp3","transcript":"Nahi, 3000 nut hai.","voice":"hi-IN-MadhurNeural"},
+  {"id":"03_sharma_vehicle","step":3,"chat_id":"sharma","label":"Vehicle + bill","file":"03_sharma_vehicle.mp3","transcript":"MH12 AB 4521, bill shaam ko.","voice":"hi-IN-MadhurNeural"},
+  {"id":"04_store_today","step":4,"chat_id":"store","label":"Aaj kaunsa maal?","file":"04_store_today.mp3","transcript":"Aaj kaunsa maal aana hai?","voice":"hi-IN-SwaraNeural"},
+  {"id":"04b_store_sharma","step":4,"chat_id":"store","label":"Sharma ka maal?","file":"04b_store_sharma.mp3","transcript":"Sharma ka maal kab aayega?","voice":"hi-IN-SwaraNeural"},
+  {"id":"04c_store_bill","step":4,"chat_id":"store","label":"Bill pending?","file":"04c_store_bill.mp3","transcript":"Kis PO ka bill pending hai?","voice":"hi-IN-SwaraNeural"},
+  {"id":"04d_store_received","step":4,"chat_id":"store","label":"Maal aa gaya","file":"04d_store_received.mp3","transcript":"PO 448 ka maal aa gaya, 4800 nut.","voice":"hi-IN-SwaraNeural"},
+  {"id":"05_gupta_delay","step":5,"chat_id":"gupta","label":"Coil delay","file":"05_gupta_delay.mp3","transcript":"Coil Monday se pehle nahi ho payega.","voice":"hi-IN-MadhurNeural"},
+  {"id":"06_offtopic","step":"extra","chat_id":"sharma","label":"Off-topic","file":"06_offtopic.mp3","transcript":"Sir, payment kab aayega?","voice":"hi-IN-MadhurNeural"},
+  {"id":"07_no_po","step":"extra","chat_id":"gupta","label":"No PO number","file":"07_no_po.mp3","transcript":"Sir, maal kal nikal jayega.","voice":"hi-IN-MadhurNeural"},
+  {"id":"08_two_pos","step":"extra","chat_id":"patel","label":"Two POs in one note","file":"08_two_pos.mp3","transcript":"Patel Packaging se bol raha hoon. PO 455 ke 800 carton kal nikal jayenge, gaadi GJ05 AB 1234. Aur PO 456 ke 300 carton parso bhejunga, uska bill kal mail kar dunga.","voice":"hi-IN-MadhurNeural"},
+  {"id":"09_noise","step":"extra","chat_id":"sharma","label":"Unclear audio","file":"09_noise.mp3","transcript":"","voice":"hi-IN-MadhurNeural"},
+  {"id":"10_sharma_conflict","step":"extra","chat_id":"sharma","label":"Conflicting date","file":"10_sharma_conflict.mp3","transcript":"Sir, washer ab 30 ko jayega.","voice":"hi-IN-MadhurNeural"}
+]

@@ -6,5 +6,6 @@ __pycache__/
 .venv/
 .pytest_cache/
 backend/data/*.db
+backend/media/uploads/
 backend/media/tts/*
 !backend/media/tts/.gitkeep

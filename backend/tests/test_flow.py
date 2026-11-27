@@ -1,0 +1,406 @@
+import json
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import db, handlers, stt
+from app.main import app
+
+
+def voice(client, chat, sample):
+    response = client.post(f"/api/chats/{chat}/voice", data={"sample_id": sample})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def text(client, chat, value):
+    response = client.post(f"/api/chats/{chat}/text", json={"text": value})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def replies(result):
+    return " ".join(message["text"] for message in result["bot_messages"])
+
+
+def board(client):
+    return {po["po_number"]: po for po in client.get("/api/pos").json()}
+
+
+def pending(chat):
+    with db.get_conn() as conn:
+        return db.pending(conn, chat)
+
+
+def sharma_confirmed(client):
+    voice(client, "sharma", "01_sharma_update")
+    return voice(client, "sharma", "02_sharma_yes")
+
+
+def test_full_demo(client):
+    initial = client.post("/api/demo/reset").json()
+    pin_id = initial["pinned"]["id"]
+    assert initial["demo_today"] == "2026-11-27"
+    assert len(initial["pos"]) == 5
+    result = voice(client, "sharma", "01_sharma_update")
+    assert "5000 nut" in replies(result) and "kal" in replies(result)
+    assert "due 28 se late" in replies(result)
+    assert result["pos_changed"] == []
+    assert pending("sharma")["kind"] == "confirm"
+    assert board(client)[448]["lines"][0]["dispatch_date"] is None
+    assert result["source"] == "sample"
+    assert result["user_message"]["audio_url"] == "/media/samples/01_sharma_update.mp3"
+
+    result = voice(client, "sharma", "02_sharma_yes")
+    nut, washer = board(client)[448]["lines"]
+    assert (nut["dispatch_date"], nut["eta_note"], nut["status"]) == (
+        "2026-11-28",
+        "subah",
+        "dispatched",
+    )
+    assert (washer["dispatch_date"], washer["status"]) == ("2026-11-29", "delayed")
+    assert "Gaadi" in replies(result) and "bill" in replies(result)
+    assert result["pos_changed"] == [448]
+    assert pending("sharma")["kind"] == "missing"
+
+    result = voice(client, "sharma", "03_sharma_vehicle")
+    assert "MH12 AB 4521" in replies(result) and "shaam ko" in replies(result)
+    for line in board(client)[448]["lines"]:
+        assert line["vehicle_number"] == "MH12 AB 4521"
+        assert line["invoice_status"] == "pending"
+        assert line["invoice_note"] == "shaam ko"
+    assert pending("sharma") is None
+    result = voice(client, "store", "04_store_today")
+    assert all(token in replies(result) for token in ("Sharma", "5000", "MH12 AB 4521"))
+    assert "Sharma" in replies(voice(client, "store", "04b_store_sharma"))
+    assert "448" in replies(voice(client, "store", "04c_store_bill"))
+    result = voice(client, "store", "04d_store_received")
+    nut = board(client)[448]["lines"][0]
+    assert (nut["received_qty"], nut["short_qty"], nut["status"]) == (
+        4800,
+        200,
+        "received",
+    )
+    assert "200 nut short" in replies(result)
+    assert any(
+        message["chat_id"] == "manager" and message["kind"] == "alert"
+        for message in result["bot_messages"]
+    )
+
+    result = voice(client, "gupta", "05_gupta_delay")
+    assert "Monday" in replies(result) and "Sahi hai" in replies(result)
+    assert board(client)[451]["lines"][0]["status"] == "pending"
+    result = text(client, "gupta", "haan")
+    coil = board(client)[451]["lines"][0]
+    assert (coil["status"], coil["dispatch_date"]) == ("delayed", "2026-11-30")
+    # Nov 30 - Nov 27 = THREE calendar days, per the specified arithmetic.
+    assert "teen din" in replies(result) and "line 2" in replies(result)
+    result = voice(client, "sharma", "06_offtopic")
+    forwarded = next(
+        message for message in result["bot_messages"] if message["chat_id"] == "manager"
+    )
+    assert "Sir, payment kab aayega?" in forwarded["text"]
+    assert json.loads(forwarded["meta_json"])["forwarded_from"] == "sharma"
+    assert "451 ya 452" in replies(voice(client, "gupta", "07_no_po"))
+    assert pending("gupta")["kind"] == "which_po"
+    result = voice(client, "patel", "08_two_pos")
+    assert "455" in replies(result) and "456" in replies(result)
+    before = board(client)
+    result = voice(client, "sharma", "09_noise")
+    assert "Awaaz saaf nahi aayi" in replies(result)
+    assert before == board(client)
+    result = voice(client, "sharma", "10_sharma_conflict")
+    assert "Pehle 29" in replies(result) and "ab 30" in replies(result)
+    assert board(client)[448]["lines"][1]["dispatch_date"] == "2026-11-30"
+    assert any(
+        "washer pehle 29 ko tha, ab 30 ko" in message["text"]
+        for message in result["bot_messages"]
+    )
+    state = client.post("/api/demo/simulate-tomorrow").json()
+    assert state["demo_today"] == "2026-11-28"
+    assert client.get("/api/health").json()["demo_today"] == "2026-11-28"
+    assert state["pinned"]["id"] == pin_id
+    manager = client.get("/api/chats/manager/messages").json()
+    assert len([message for message in manager if message["kind"] == "pinned"]) == 1
+    assert manager[-1]["kind"] == "system" and "2026-11-28" in manager[-1]["text"]
+    reset = client.post("/api/demo/reset").json()
+    assert reset["demo_today"] == "2026-11-27"
+    assert all(
+        line["status"] == "pending" and line["dispatch_date"] is None
+        for po in reset["pos"]
+        for line in po["lines"]
+    )
+    assert all(pending(chat) is None for chat in ("sharma", "gupta", "patel"))
+
+
+def test_quantity_correction_requires_another_confirmation(client):
+    voice(client, "sharma", "01_sharma_update")
+    result = voice(client, "sharma", "02b_sharma_no")
+    assert "3000 nut" in replies(result) and "2000 washer" in replies(result)
+    assert board(client)[448]["lines"][0]["qty"] == 5000
+    voice(client, "sharma", "02_sharma_yes")
+    nut, washer = board(client)[448]["lines"]
+    assert nut["qty"] == 3000 and washer["qty"] == 2000
+    assert nut["eta_note"] == "subah"
+
+
+def test_no_without_correction_clears_pending(client):
+    voice(client, "sharma", "01_sharma_update")
+    assert "sahi update" in replies(text(client, "sharma", "nahi"))
+    assert pending("sharma") is None
+    assert board(client)[448]["lines"][0]["dispatch_date"] is None
+
+
+@pytest.mark.parametrize(
+    "selection,number",
+    [("451", 451), ("PO 451", 451), ("pehla", 451), ("doosra", 452), ("second", 452)],
+)
+def test_which_po_resolution(client, selection, number):
+    voice(client, "gupta", "07_no_po")
+    result = text(client, "gupta", selection)
+    assert f"PO {number}" in replies(result)
+    assert "Sahi hai" in replies(result)
+    assert pending("gupta")["kind"] == "confirm"
+    text(client, "gupta", "haan")
+    assert board(client)[number]["lines"][0]["dispatch_date"] == "2026-11-28"
+    other = 452 if number == 451 else 451
+    assert board(client)[other]["lines"][0]["dispatch_date"] is None
+
+
+def test_two_pos_apply_atomically_with_independent_details(client):
+    voice(client, "patel", "08_two_pos")
+    assert board(client)[455]["lines"][0]["dispatch_date"] is None
+    result = text(client, "patel", "haan")
+    assert set(result["pos_changed"]) == {455, 456}
+    first = board(client)[455]["lines"][0]
+    second = board(client)[456]["lines"][0]
+    assert (first["qty"], first["dispatch_date"], first["vehicle_number"]) == (
+        800,
+        "2026-11-28",
+        "GJ05 AB 1234",
+    )
+    assert (second["qty"], second["dispatch_date"], second["vehicle_number"]) == (
+        300,
+        "2026-11-29",
+        None,
+    )
+    assert first["invoice_note"] is None
+    assert second["invoice_note"] == "kal" and second["invoice_status"] == "pending"
+
+
+def test_low_confidence_keeps_po_and_pending_unchanged(client):
+    voice(client, "sharma", "01_sharma_update")
+    before, waiting = board(client), pending("sharma")
+    result = handlers.handle_turn(
+        "sharma", "haan", stt_confidence=0.2, source="whisper"
+    )
+    assert "saaf nahi" in replies(result)
+    assert before == board(client) and waiting == pending("sharma")
+    messages = client.get("/api/chats/sharma/messages").json()
+    assert messages[-2]["sender"] == "user" and messages[-2]["transcript"] == "haan"
+
+
+def test_text_and_multipart_typing_fallback(client):
+    result = text(client, "sharma", "PO 448 ke 5k nut kal niklenge")
+    assert result["source"] == "typed" and result["user_message"]["kind"] == "text"
+    assert "5000 nut" in replies(result)
+    response = client.post(
+        "/api/chats/sharma/voice", data={"transcript_override": "haan"}
+    )
+    assert response.json()["source"] == "typed"
+    assert board(client)[448]["lines"][0]["dispatch_date"] == "2026-11-28"
+
+
+def test_missing_date_gets_asked_then_read_back(client):
+    assert "Dispatch kab" in replies(text(client, "sharma", "5k nut hai"))
+    assert board(client)[448]["lines"][0]["dispatch_date"] is None
+    result = text(client, "sharma", "kal subah")
+    assert "kal subah" in replies(result) and "Sahi hai" in replies(result)
+    text(client, "sharma", "haan")
+    assert board(client)[448]["lines"][0]["eta_note"] == "subah"
+
+
+def test_receipt_without_qty_and_default_largest_line(client):
+    result = text(client, "store", "PO 448 ka maal aa gaya")
+    nut, washer = board(client)[448]["lines"]
+    assert (
+        nut["status"] == "received"
+        and nut["received_qty"] == 5000
+        and nut["short_qty"] == 0
+    )
+    assert washer["status"] == "pending"
+    assert all(message["chat_id"] != "manager" for message in result["bot_messages"])
+
+
+def test_received_item_selection_and_missing_po(client):
+    assert "Kaunsa PO" in replies(text(client, "store", "maal aa gaya"))
+    text(client, "store", "PO 448 ka washer mil gaya, 1900 washer")
+    nut, washer = board(client)[448]["lines"]
+    assert washer["received_qty"] == 1900 and washer["short_qty"] == 100
+    assert nut["status"] == "pending"
+
+
+def test_invoice_sent_removes_po_from_pending_bills(client):
+    sharma_confirmed(client)
+    text(client, "sharma", "MH12 AB 4521, bill bhej diya")
+    assert all(line["invoice_status"] == "sent" for line in board(client)[448]["lines"])
+    assert "448" not in replies(voice(client, "store", "04c_store_bill"))
+    with db.get_conn() as conn:
+        conn.execute("UPDATE po_lines SET invoice_status='sent'")
+    assert "Sab bill aa gaye" in replies(voice(client, "store", "04c_store_bill"))
+
+
+def test_questions_and_manager_help(client):
+    assert "Abhi koi dispatch" in replies(voice(client, "store", "04b_store_sharma"))
+    assert "PO updates" in replies(text(client, "manager", "Namaste kaise ho"))
+    assert "448" in replies(text(client, "manager", "bill pending"))
+    sharma_confirmed(client)
+    assert "5000 nut" in replies(text(client, "store", "nut kab aayega"))
+    result = text(client, "manager", "what is coming today")
+    assert "today" in replies(result) and "gaadi" not in replies(result)
+
+
+def test_english_update_confirmation_and_receipt(client):
+    result = text(client, "sharma", "PO 448 ships tomorrow, 5000 nut")
+    assert "Correct?" in replies(result) and "tomorrow" in replies(result)
+    assert "Vehicle number" in replies(text(client, "sharma", "yes"))
+    result = text(client, "store", "PO 448 received 4800 nut")
+    assert "notify Sharma" in replies(result)
+
+
+def test_simulation_marks_overdue_and_preserves_receipts_and_date(client, monkeypatch):
+    text(client, "store", "PO 448 ka nut aa gaya")
+    state = client.post("/api/demo/simulate-tomorrow").json()
+    assert (
+        next(po for po in state["pos"] if po["po_number"] == 451)["lines"][0]["status"]
+        == "delayed"
+    )
+    assert board(client)[448]["lines"][0]["status"] == "received"
+    monkeypatch.setenv("DEMO_TODAY", "2030-01-01")
+    with TestClient(app) as other:
+        assert other.get("/api/health").json()["demo_today"] == "2026-11-28"
+        assert other.post("/api/demo/reset").json()["demo_today"] == "2030-01-01"
+
+
+def test_messages_order_initial_chats_and_summary_update_in_place(client):
+    initial = client.get("/api/state").json()
+    assert initial["factory"] == "Shree Auto Components, Pune"
+    assert len(initial["chats"]) == 5
+    for chat in ("sharma", "gupta", "patel"):
+        intro = client.get(f"/api/chats/{chat}/messages").json()
+        assert (
+            len(intro) == 1
+            and intro[0]["sender"] == "bot"
+            and intro[0]["kind"] == "text"
+        )
+    sharma_confirmed(client)
+    updated = client.get("/api/state").json()
+    assert updated["pinned"]["id"] == initial["pinned"]["id"]
+    assert (
+        "washer" in updated["pinned"]["text"]
+        and len(updated["pinned"]["text"].splitlines()) <= 6
+    )
+    messages = client.get("/api/chats/sharma/messages").json()
+    assert [message["id"] for message in messages] == sorted(
+        message["id"] for message in messages
+    )
+    assert messages[1]["sender"] == "user" and messages[2]["sender"] == "bot"
+
+
+@pytest.mark.parametrize(
+    "endpoint,data,status",
+    [
+        ("/api/chats/missing/text", {"text": "hello"}, 404),
+        ("/api/chats/sharma/text", {}, 400),
+        ("/api/chats/sharma/text", {"text": 3}, 400),
+        ("/api/chats/sharma/text", {"text": "x" * 10001}, 400),
+    ],
+)
+def test_json_errors(client, endpoint, data, status):
+    response = client.post(endpoint, json=data)
+    assert response.status_code == status and "error" in response.json()
+
+
+@pytest.mark.parametrize(
+    "chat,data,status",
+    [
+        ("sharma", {}, 400),
+        ("sharma", {"sample_id": "missing"}, 404),
+        ("gupta", {"sample_id": "01_sharma_update"}, 400),
+        ("missing", {"sample_id": "01_sharma_update"}, 404),
+        ("sharma", {"transcript_override": "x" * 10001}, 400),
+    ],
+)
+def test_multipart_errors(client, chat, data, status):
+    response = client.post(f"/api/chats/{chat}/voice", data=data)
+    assert response.status_code == status and "error" in response.json()
+
+
+def test_unknown_chat_read_and_live_audio_without_key(client):
+    assert client.get("/api/chats/missing/messages").status_code == 404
+    response = client.post(
+        "/api/chats/sharma/voice",
+        files={"audio": ("test.webm", b"audio", "audio/webm")},
+    )
+    assert response.status_code == 400
+    assert (
+        response.json()["error"]
+        == "demo mode: live audio needs GROQ_API_KEY; use a sample clip"
+    )
+    assert (
+        client.post(
+            "/api/chats/sharma/voice",
+            data={"sample_id": "01_sharma_update"},
+            files={"audio": ("test.wav", b"audio")},
+        ).status_code
+        == 400
+    )
+
+
+def test_oversize_upload_rejected_before_transcription(client, monkeypatch):
+    monkeypatch.setattr(stt, "MAX_BYTES", 100)
+    response = client.post(
+        "/api/chats/sharma/voice",
+        files={"audio": ("test.wav", b"x" * 101, "audio/wav")},
+    )
+    assert response.status_code == 413 and "25 MB" in response.json()["error"]
+
+
+def test_whisper_failure_returns_json(client, monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+
+    def fail(*args):
+        raise RuntimeError("provider unavailable")
+
+    monkeypatch.setattr(stt, "transcribe", fail)
+    response = client.post(
+        "/api/chats/sharma/voice",
+        files={"audio": ("test.webm", b"audio", "audio/webm")},
+    )
+    assert response.status_code == 502 and "error" in response.json()
+
+
+def test_explicit_foreign_po_never_updates_supplier(client):
+    result = text(client, "sharma", "PO 451 ka maal kal niklega")
+    assert result["pos_changed"] == [] and pending("sharma") is None
+    assert "aapka open PO nahi" in replies(result)
+
+
+def test_threaded_requests_keep_a_single_summary_and_correct_date(client):
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        responses = list(
+            pool.map(lambda _: client.post("/api/demo/simulate-tomorrow"), range(4))
+        )
+    assert all(response.status_code == 200 for response in responses)
+    assert client.get("/api/state").json()["demo_today"] == "2026-12-01"
+    assert (
+        len(
+            [
+                message
+                for message in client.get("/api/chats/manager/messages").json()
+                if message["kind"] == "pinned"
+            ]
+        )
+        == 1
+    )

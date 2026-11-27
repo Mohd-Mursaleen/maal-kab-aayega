@@ -17,6 +17,7 @@ def test_health_defaults_to_demo_mode(monkeypatch):
         "ok": True,
         "demo_mode": True,
         "demo_today": "2026-11-27",
+        "version": "0.2.0",
     }
 
 
@@ -32,6 +33,7 @@ def test_health_reads_environment(monkeypatch):
         "ok": True,
         "demo_mode": False,
         "demo_today": "2026-12-01",
+        "version": "0.2.0",
     }
 
 
@@ -80,4 +82,4 @@ def test_missing_api_and_media_do_not_serve_spa(path):
         response = client.get(path)
 
     assert response.status_code == 404
-    assert response.json() == {"detail": "Not Found"}
+    assert response.json() == {"error": "Not Found"}
