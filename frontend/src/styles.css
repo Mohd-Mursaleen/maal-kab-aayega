@@ -1,0 +1,38 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #20362e;
+  background: #f7f8f4;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  max-width: 48rem;
+  margin: 16vh auto;
+  padding: 0 1.5rem;
+}
+
+h1 {
+  margin-bottom: 0.75rem;
+  font-size: clamp(2rem, 6vw, 3.5rem);
+  letter-spacing: -0.04em;
+}
+
+p {
+  color: #526259;
+  line-height: 1.6;
+}
+
+.badge {
+  display: inline-block;
+  margin-top: 1rem;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid #c1d6c6;
+  border-radius: 999px;
+  background: #e9f2e9;
+  font-size: 0.875rem;
+}

@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Remove optional environment file
+        run: rm -f .env
+      - name: Build and start app
+        run: docker compose up -d --build
+      - name: Wait up to 180 seconds for health
+        shell: bash
+        run: |
+          deadline=$((SECONDS + 180))
+          until curl -fsS --max-time 2 http://localhost:3000/api/health; do
+            if (( SECONDS >= deadline )); then
+              echo "App did not become healthy within 180 seconds"
+              exit 1
+            fi
+            sleep 2
+          done
+      - name: Check product HTML
+        run: curl -fsS http://localhost:3000/ | grep -q "Maal Kab Aayega"
+      - name: Smoke test
+        run: bash scripts/smoke.sh
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs
+      - name: Stop app and remove volume
+        if: always()
+        run: docker compose down -v
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run backend tests
+        env:
+          PYTHONPATH: backend
+        run: pytest backend/tests -q

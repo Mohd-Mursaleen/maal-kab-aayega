@@ -1,0 +1,10 @@
+.env
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+backend/data/*.db
+backend/media/tts/*
+!backend/media/tts/.gitkeep

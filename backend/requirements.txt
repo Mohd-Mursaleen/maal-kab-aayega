@@ -1,0 +1,6 @@
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+httpx==0.29.0
+python-multipart==0.0.34
+edge-tts==7.3.1
+pytest==9.2.0
