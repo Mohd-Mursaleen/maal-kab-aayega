@@ -45,6 +45,14 @@ Screen: the complete five-PO board, impact line, technology line and replay/free
 Prachi: “Zero typing. Supplier voice notes become confirmed purchase-order updates. This is a WhatsApp-style demo, powered by Whisper on Groq, structured extraction and Sarvam Hindi speech.”
 Hold the final board for five seconds. End the recording. Keep the final video below three minutes.
 
+## Recording readiness: v3 acceptance (Hindi spoken numbers), 27 November 2026, 23:00 IST
+
+What changed since v2: every voice now says numbers the way people say them on a factory floor. The supplier says “PO chaar sau adtaalis ka maal… chhe baai chhe ke paanch hazaar nut”, the bot reads back “paanch hazaar nut… do hazaar washer… atthaais taareekh”, the vehicle is read as “em ech baarah, e bi, paintaalees ikkees”, and the store keeper answer opens with “Chaar item” (it lists four lines, so it says four). On-screen bubbles and subtitles keep digits (“PO 448”, “5000 nut”) so they stay readable. All 16 human sample notes and 37 bot clips were regenerated through this normaliser with the same Bulbul v3 speakers. Prachi's lines above do not change.
+
+Measured: one-click autoplay in phone Chromium, 141.82 seconds at 1440 x 900 and 147.66 seconds at 1920 x 1080 including the final hold; nine chapters, seven real voice POSTs, fifteen of fifteen audio endings, at most two panels, zero errors or toasts at both sizes. Backend: 954 tests; nine real Whisper uploads of the regenerated notes pass strict intent and exact reply parity.
+
+Preview WITH sound: story_preview_v3.mp4 in the round2 evidence directory (H264 + AAC, 1440 x 900, 142.47 seconds), built from the actual screencast frames with each clip mixed in at the moment the page played it. Voice sample: round2/voice_check/voice_sample_v3.mp3 (59.69 seconds: supplier note, bot read-back, store question and answer, Gupta delay and read-back, receipt and short). Roman vs Devanagari A/B clips are in round2/voice_check/ab/ with a README; Devanagari was chosen. Naturalness is still for Mursaleen's ears, not claimed here.
+
 ## Recording readiness: final v2 acceptance, 27 November 2026
 
 The final story passed real one-click autoplay in phone Chromium at both recording sizes: 144.69 seconds at 1440 x 900 and 147.70 seconds at 1920 x 1080, including the final hold. Each run completed nine chapters, seven real voice POSTs and fifteen audio endings, with zero JavaScript errors, API errors or toasts. A continuous animation-frame check observed at most two panels, including the repaired store-keeper transition. Entry, settled and active-audio screenshots were inspected at both sizes; callouts stay clear of board rows and closing controls fit.
