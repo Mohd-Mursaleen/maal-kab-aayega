@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -14,6 +15,12 @@ import httpx
 MAX_BYTES = 25 * 1024 * 1024
 MAX_SECONDS = 180
 EXTENSIONS = {".webm", ".ogg", ".mp4", ".m4a", ".mp3", ".wav"}
+STT_PROMPT = (
+    "Hinglish voice note, Roman script. Sir, PO 448 ka maal kal subah niklega, "
+    "6x6 ke 5000 nut, washer parso bhejunga. Gaadi MH12 AB 4521, bill shaam ko. "
+    "CR coil Monday se pehle nahi ho payega. Aaj kaunsa maal aana hai? "
+    "Carton, nut, washer, coil."
+)
 
 
 class AudioError(ValueError):
@@ -122,6 +129,16 @@ def transcription_confidence(payload: dict) -> float:
     return sum(scores) / len(scores) if scores else 0.5
 
 
+def _vocabulary_echo(text: str, prompt: str) -> bool:
+    """Whisper can hallucinate the prompt's bare vocabulary list over noise."""
+    vocabulary = re.search(r"([a-z]+(?:,\s*[a-z]+){2,})[.!]?\s*$", prompt, re.I)
+    if not vocabulary:
+        return False
+    words = re.findall(r"\w+", text.lower())
+    known = set(re.findall(r"\w+", vocabulary.group().lower()))
+    return len(set(words)) >= 3 and set(words) <= known
+
+
 def transcribe(audio_bytes: bytes, filename: str, mime: str) -> dict | None:
     key = os.getenv("GROQ_API_KEY", "").strip()
     if not key:
@@ -162,6 +179,7 @@ def transcribe(audio_bytes: bytes, filename: str, mime: str) -> dict | None:
                 )
             except (OSError, subprocess.SubprocessError):
                 pass  # Whisper also accepts the original recording format.
+        prompt = os.getenv("GROQ_STT_PROMPT", STT_PROMPT)
         response = httpx.post(
             "https://api.groq.com/openai/v1/audio/transcriptions",
             timeout=60,
@@ -171,13 +189,17 @@ def transcribe(audio_bytes: bytes, filename: str, mime: str) -> dict | None:
                 "model": os.getenv("GROQ_STT_MODEL", "whisper-large-v3"),
                 "language": "hi",
                 "response_format": "verbose_json",
-                "prompt": "Hinglish factory purchase order update: PO 448, nut, washer, coil, carton, MH12 AB 4521",
+                "temperature": 0,
+                "prompt": prompt,
             },
         )
         response.raise_for_status()
         payload = response.json()
+        confidence = transcription_confidence(payload)
+        if _vocabulary_echo(payload.get("text", ""), prompt):
+            confidence = min(confidence, 0.2)
         return {
             "text": payload.get("text", "").strip(),
-            "confidence": transcription_confidence(payload),
+            "confidence": confidence,
             "source": "whisper",
         }

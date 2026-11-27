@@ -15,6 +15,7 @@ Run: `docker compose up`, then open http://localhost:3000.
 | `DB_PATH` | `backend/data/mka.db` | SQLite file; default is resolved from the backend directory, independent of working directory. |
 | `GROQ_LLM_MODEL` | `openai/gpt-oss-120b` | Groq JSON extraction model (8-second request timeout). |
 | `GROQ_STT_MODEL` | `whisper-large-v3` | Groq Hindi transcription model (60-second request timeout). |
+| `GROQ_STT_PROMPT` | Roman-script Hinglish examples | Optional override for the Whisper vocabulary and script prompt. |
 | `TTS_VOICE` | `hi-IN-SwaraNeural` | Lazy edge-tts voice; MP3s cached in `backend/media/tts/`. |
 | `TTS_DISABLED` | `0` | Set `1` to skip network speech synthesis; text and browser speech fallback still work. |
 | `PORT` | `3000` | Documents the default port for local tooling. Docker serves and exposes port 3000. |
@@ -22,7 +23,27 @@ Run: `docker compose up`, then open http://localhost:3000.
 
 The backend serves a minimal product page if the frontend has not been built yet.
 
-Native backend: `cd backend && .venv/bin/uvicorn app.main:app --port 3000`. Data seeds on first startup. Sample audio files will be generated later; missing MP3s do not prevent sample transcripts from working.
+## Live mode vs demo mode
+
+Without `GROQ_API_KEY`, the app uses deterministic rules and sample manifest transcripts.
+With a key, microphone recordings use Groq Whisper large-v3 with a Roman-script Hinglish
+prompt, and extraction uses `openai/gpt-oss-120b` with low reasoning effort. Rules also
+understand common Devanagari words and Whisper spelling variants. Invalid, unclear or
+failed LLM extractions fall back to rules within an 8-second request timeout.
+
+The model's free tier allows 8000 tokens per minute. Bursts can exceed that limit;
+HTTP 429 responses fall back to rules automatically. Sample clips selected in the UI
+always use their manifest transcript for deterministic transcription, while microphone
+recordings use Whisper. The explicit API diagnostic option `live=1` can transcribe a
+sample's audio instead.
+
+Run `bash scripts/live_check.sh` manually to test nine real MP3 uploads against Groq.
+It loads the root `.env` without printing it, starts port 3011 with a temporary database,
+disables TTS, spaces uploads by eight seconds, prints transcripts/intents/replies, and
+compares replies with a separate no-key replay before stopping the server. This check
+makes live API calls and is not part of CI.
+
+Native backend: `cd backend && .venv/bin/uvicorn app.main:app --port 3000`. Data seeds on first startup. Sample MP3s are in `backend/media/samples/`; missing MP3s do not prevent sample transcripts from working.
 
 Build the frontend first: `cd frontend && npm ci && npm run build`. Then run the native backend and open http://localhost:3000; FastAPI serves `frontend/dist`. For frontend development, `cd frontend && npm run dev` proxies API and media requests to the backend on port 3000.
 

@@ -13,6 +13,8 @@ ALIASES = {
     "washer": "washer",
     "washers": "washer",
     "coil": "coil",
+    "coyol": "coil",
+    "koil": "coil",
     "carton": "carton",
     "cartons": "carton",
     "dabbe": "carton",
@@ -23,6 +25,54 @@ ALIASES = {
     "sheets": "sheet",
 }
 
+DEVANAGARI = {
+    "हाँ": "haan", "हां": "haan", "हा": "haan", "सर": "sir",
+    "सही": "sahi", "है": "hai", "ठीक": "theek", "नहीं": "nahi", "नही": "nahi",
+    "का": "ka", "के": "ke", "की": "ki", "माल": "maal", "कल": "kal",
+    "परसो": "parso", "परसों": "parso", "आज": "aaj", "सुबह": "subah",
+    "सुबाह": "subah", "शाम": "shaam", "निकलेगा": "niklega", "निकल": "nikal",
+    "निकलेंगे": "niklenge", "भेजूंगा": "bhejunga", "भेजूँगा": "bhejunga", "भेज": "bhej",
+    "आ गया": "aa gaya", "आगया": "aa gaya", "गया": "gaya", "आ": "aa",
+    "पहुंच": "pahunch", "पहुँच": "pahunch", "मिल": "mil", "गाड़ी": "gaadi",
+    "गाडी": "gaadi", "बिल": "bill", "पहले": "pehle", "हो पाएगा": "ho payega",
+    "हो पायेगा": "ho payega", "हो": "ho", "कौन सा": "kaunsa", "कौनसा": "kaunsa",
+    "आना": "aana", "कब": "kab", "आएगा": "aayega", "आयेगा": "aayega",
+    "पेंडिंग": "pending", "पेमेंट": "payment", "कार्टन": "carton", "नट": "nut",
+    "वॉशर": "washer", "वाशर": "washer", "कॉइल": "coil", "कोइल": "coil",
+    "टन": "ton", "हज़ार": "hazaar", "हजार": "hazaar", "पाँच": "paanch",
+    "पांच": "paanch", "दो": "do", "तीन": "teen", "चार": "chaar", "से": "se",
+    "बोल रहा हूँ": "bol raha hoon", "बोल रहा हूं": "bol raha hoon", "हूं": "hoon",
+    "हूँ": "hoon", "और": "aur", "उसका": "uska", "मेल": "mail",
+    "कर दूंगा": "kar dunga", "कर दूँगा": "kar dunga", "अब": "ab", "को": "ko",
+    "जाएगा": "jayega", "जायेगा": "jayega", "जाएंगे": "jayenge", "जायेंगे": "jayenge",
+    "ने": "ne", "तक": "tak", "बजे": "baje", "शीट": "sheet",
+    "जीजे": "gj", "जी जे": "gj", "एमएच": "mh", "एम एच": "mh", "एबी": "ab", "ए बी": "ab",
+}
+# Devanagari combining marks must be part of a token, not word boundaries.
+DEVANAGARI_RE = re.compile(
+    r"(?<![\w\u0900-\u097f])(?:"
+    + "|".join(
+        re.escape(word).replace(r"\ ", r"\s+")
+        for word in sorted(DEVANAGARI, key=len, reverse=True)
+    )
+    + r")(?![\w\u0900-\u097f])"
+)
+
+
+def romanize(text: str) -> str:
+    """Normalize speech spellings while retaining numeric dates, sizes and times."""
+    text = text.lower().replace("।", " ").replace("॥", " ")
+    text = DEVANAGARI_RE.sub(
+        lambda match: DEVANAGARI[" ".join(match.group().split())], text
+    )
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
+    text = re.sub(r"(?<!\d)[.:-]|[.:-](?!\d)", " ", text)
+    text = re.sub(r"[^\w\s.:\-×\u0900-\u097f]", " ", text)
+    text = re.sub(r"\b(?:aagea|aagaya|aa\s+gya)\b", "aa gaya", text)
+    text = re.sub(r"\bshamko\b", "shaam ko", text)
+    text = re.sub(r"\bjaayega\b", "jayega", text)
+    return " ".join(text.split())
+
 
 def language(text: str) -> str:
     if re.search(r"[\u0900-\u097f]", text):
@@ -30,7 +80,7 @@ def language(text: str) -> str:
     return (
         "hinglish"
         if re.search(
-            r"\b(ka|ke|ki|hai|haan|nahi|nhi|aaj|kal|parso|maal|ko|kab|aayega|baje|bhejunga|niklega|do|paanch|theek|subah|shaam|namaste)\b",
+            r"\b(ka|ke|ki|hai|haan|han|nahi|nhi|aaj|kal|parso|maal|ko|kab|aayega|baje|bhej\w*|nik\w*|gaadi|bill|do|paanch|theek|subah|shaam|shamko|namaste|se|pehle|ho|payega|ab|jayega|jaayega)\b",
             text,
             re.I,
         )
@@ -86,7 +136,7 @@ def _entities(text: str, pos: list[dict], today: str) -> dict:
         r"\b\d+x\d+\b|\bM\d+\b",
         r"\b\d{4}-\d{2}-\d{2}\b",
         r"\b\d{1,2}\s*(?:ko|baje|tareekh|tarikh)\b",
-        r"\b[A-Z]{2}\s*\d{1,2}\s*[A-Z]{1,3}\s*(?:\d\s*){4}",
+        r"\b[A-Z]\s*[A-Z]\s*\d{1,2}\s*(?:[A-Z]\s*){1,3}(?:\d\s*){4}",
     ):
         masked = re.sub(pattern, lambda m: " " * len(m.group()), masked, flags=re.I)
     nums = quantities(masked)
@@ -150,12 +200,21 @@ def _entities(text: str, pos: list[dict], today: str) -> dict:
 def extract(transcript: str, context: dict | None = None, **kwargs) -> dict:
     """Context: demo_today, chat_kind, open_pos, pending. No network or clock reads."""
     context = {**(context or {}), **kwargs}
-    text = (transcript or "").strip()
-    lower = text.lower()
+    raw = (transcript or "").strip()
+    cleaned = re.sub(
+        r"\[(?:noise|music|silence|inaudible)\]|\((?:noise|silence)\)", "", raw, flags=re.I
+    )
+    text = romanize(cleaned)
     pos = context.get("open_pos", [])
     today = context.get("demo_today", "2026-11-27")
     kind = context.get("chat_kind", "supplier")
     pending = context.get("pending") or {}
+    if kind == "supplier" and any(
+        item_name(line["item"]) == "coil" and line.get("status") != "received"
+        for po in pos for line in po["lines"]
+    ):
+        text = re.sub(r"\bcall\b", "coil", text)
+    lower = text
     result = {
         "intent": "unclear",
         "po_number": None,
@@ -169,8 +228,8 @@ def extract(transcript: str, context: dict | None = None, **kwargs) -> dict:
         "delay_date": None,
         "missing_fields": [],
         "confidence": 0.2,
-        "language": language(text),
-        "raw": text,
+        "language": language(raw),
+        "raw": raw,
     }
     po_matches = list(PO_RE.finditer(text))
     explicit = [int(m.group(1)) for m in po_matches]
@@ -188,10 +247,7 @@ def extract(transcript: str, context: dict | None = None, **kwargs) -> dict:
             result["received_qty"] = None
         return result
 
-    cleaned = re.sub(
-        r"\[(?:noise|music|silence|inaudible)\]|\((?:noise|silence)\)", "", lower
-    ).strip(" .")
-    if not cleaned or (cleaned != lower.strip(" .") and len(cleaned.split()) < 2):
+    if not text or (cleaned != raw and len(text.split()) < 2):
         return intent("unclear", 0.2)
     if re.match(r"^(nahi|nhi|no|galat)\b", lower):
         return intent("confirm_no")

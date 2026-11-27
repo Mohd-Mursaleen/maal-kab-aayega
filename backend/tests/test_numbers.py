@@ -65,6 +65,8 @@ def test_sizes(text, expected):
         ("mh 12 ab 4521", "MH12 AB 4521"),
         ("MH-12-AB-4521", "MH12 AB 4521"),
         ("MH 12 AB 45 21", "MH12 AB 4521"),
+        ("M H12 AB 4521", "MH12 AB 4521"),
+        ("M H 12 A B 45 21", "MH12 AB 4521"),
         ("MH12AB4521", "MH12 AB 4521"),
         ("GJ05 AB 1234", "GJ05 AB 1234"),
         ("gaadi MH 1 A 1234 hai", "MH1 A 1234"),

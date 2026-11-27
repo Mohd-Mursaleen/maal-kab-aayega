@@ -61,7 +61,12 @@ def test_llm_uses_valid_result_and_includes_context(monkeypatch, context):
     assert call["json"]["model"] == "custom-model"
     prompt = json.loads(call["json"]["messages"][1]["content"])
     assert prompt["demo_today"] == "2026-11-27"
-    assert prompt["open_pos"][0]["po_number"] == 448
+    assert prompt["open_pos"] == [
+        "PO 448 Sharma Fasteners due 2026-11-28: nut 6x6 5000 pcs; washer M6 2000 pcs"
+    ]
+    assert set(prompt) == {"demo_today", "chat_kind", "pending", "open_pos", "transcript"}
+    assert "rule_result" not in call["json"]["messages"][0]["content"]
+    assert "reasoning_effort" not in call["json"]
     assert "pending" in prompt
 
 
@@ -134,6 +139,155 @@ def test_llm_bad_json_and_http_failure(monkeypatch, context):
             llm.extract_with_fallback("5k nut kal", context())["items"][0]["qty"]
             == 5000
         )
+
+
+@pytest.mark.parametrize("model", ["openai/gpt-oss-120b", "openai/gpt-oss-20b"])
+def test_gpt_oss_uses_low_reasoning(monkeypatch, context, model):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setenv("GROQ_LLM_MODEL", model)
+
+    def post(*args, **kwargs):
+        assert kwargs["json"]["reasoning_effort"] == "low"
+        return completion({"intent": "confirm_yes"})
+
+    monkeypatch.setattr(httpx, "post", post)
+    assert llm.extract_with_fallback("हाँ सर सही है", context())["language"] == "hi"
+
+
+def test_compact_pending_preserves_only_conversation_summary(context):
+    pending = {
+        "kind": "missing",
+        "payload": {
+            "proposal": {"updates": [{
+                "po_number": 451, "lines": [{
+                    "line_id": 3, "item": "CR coil", "qty": 2, "unit": "ton",
+                    "dispatch_date": "2026-11-30", "old_date": None,
+                }],
+            }]},
+            "requested_fields": ["dispatch_date"],
+        },
+    }
+    compact = llm._compact_context(context("gupta", pending), "kal")
+    assert compact["pending"] == {
+        "kind": "missing",
+        "summary": "PO 451: CR coil 2 ton 2026-11-30 | requested_fields: dispatch_date",
+    }
+    assert "line_id" not in json.dumps(compact)
+    assert "payload" not in json.dumps(compact)
+
+
+def test_rate_limit_logs_status_without_provider_body(monkeypatch, context, caplog):
+    monkeypatch.setenv("GROQ_API_KEY", "secret-test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: response({
+        "error": "secret-test-key private-transcript provider-details",
+    }, 429))
+    transcript = "PO 448 ke 5000 nut kal"
+    assert llm.extract_with_fallback(transcript, context()) == extract(transcript, context())
+    assert [record.getMessage() for record in caplog.records] == [
+        "Groq extraction failed (429); using rules",
+    ]
+
+
+def test_llm_cannot_switch_hinglish_reply_to_english(monkeypatch, context):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "missing_info", "language": "en",
+    }))
+    assert llm.extract_with_fallback("MH12 AB 4521, Bill Shamko", context())["language"] == "hinglish"
+
+
+@pytest.mark.parametrize("transcript,chat,intent", [
+    ("MH12 AB 4521, bill shaam ko.", "sharma", "missing_info"),
+    ("PO 448 ka maal aagea, 4800 nut.", "store", "received"),
+    ("हाँ सर, सही है.", "sharma", "confirm_yes"),
+])
+def test_llm_does_not_override_explicit_rule_intents(monkeypatch, context, transcript, chat, intent):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "supplier_update", "items": [], "po_number": None,
+    }))
+    assert llm.extract_with_fallback(transcript, context(chat))["intent"] == intent
+
+
+def test_llm_empty_delay_items_preserve_item_po_resolution(monkeypatch, context):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "delay", "items": [], "po_number": None, "dispatch_date": "2026-11-30",
+    }))
+    result = llm.extract_with_fallback("Coyol Monday se pehle nahi ho payega.", context("gupta"))
+    assert result["items"][0]["item"] == "CR coil"
+
+
+def test_llm_preserves_spoken_item_eta(monkeypatch, context):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "supplier_update", "dispatch_date": "2026-11-28", "eta_note": None,
+        "items": [{"item": "nut 6x6", "qty": 5000, "dispatch_date": "2026-11-28", "eta_note": None}],
+    }))
+    result = llm.extract_with_fallback("PO 448 ke 5000 nut kal subah niklega", context())
+    assert result["items"][0]["eta_note"] == "subah"
+    assert result["eta_note"] == "subah"
+
+
+def test_llm_nulls_do_not_erase_explicit_po_and_dates(monkeypatch, context):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "supplier_update", "po_number": None, "dispatch_date": None,
+        "items": [{"item": "carton", "qty": 800, "dispatch_date": None}],
+    }))
+    result = llm.extract_with_fallback("PO 455 ke 800 carton kal niklega", context("patel"))
+    assert result["po_number"] == 455
+    assert result["dispatch_date"] == "2026-11-28"
+    assert result["items"][0]["dispatch_date"] == "2026-11-28"
+
+
+def test_llm_cannot_assign_coil_to_sheet_po(monkeypatch, context):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "delay", "po_number": 452,
+        "items": [{"item": "CR coil", "qty": 2, "dispatch_date": "2026-11-30"}],
+    }))
+    transcript = "Coyol Monday se pehle nahi ho payega"
+    assert llm.extract_with_fallback(transcript, context("gupta")) == extract(transcript, context("gupta"))
+
+
+def test_llm_cannot_replace_received_qty_with_ordered_qty(monkeypatch, context):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "received", "received_qty": 5000,
+    }))
+    assert llm.extract_with_fallback("PO 448 ka maal aagea, 4800 nut", context("store"))["received_qty"] == 4800
+
+
+@pytest.mark.parametrize("transcript,confidence", [
+    ("CARTON, nut, washer, coil.", 0.2),
+    ("Nut, washer, coil.", 0.2),
+    ("5000 nut, washer kal bhejunga.", 0.95),
+    ("Aaj kaunsa maal aana hai?", 0.95),
+])
+def test_stt_rejects_bare_prompt_vocabulary_echo(monkeypatch, transcript, confidence):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(stt, "validate_audio", lambda *args: 1)
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: response({
+        "text": transcript, "segments": [{"avg_logprob": -0.05, "no_speech_prob": 0.01}],
+    }))
+    result = stt.transcribe(b"recording", "audio.mp3", "audio/mpeg")
+    assert result["text"] == transcript
+    assert result["confidence"] == confidence
+
+
+def test_stt_prompt_can_be_overridden(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setenv("GROQ_STT_PROMPT", "Custom Roman Hinglish vocabulary")
+    monkeypatch.setattr(stt, "validate_audio", lambda *args: 1)
+
+    def post(*args, **kwargs):
+        assert kwargs["data"]["prompt"] == "Custom Roman Hinglish vocabulary"
+        assert kwargs["data"]["model"] == "whisper-large-v3"
+        return response({"text": "haan"})
+
+    monkeypatch.setattr(httpx, "post", post)
+    stt.transcribe(b"recording", "audio.mp3", "audio/mpeg")
 
 
 def test_llm_drops_foreign_po_and_filters_multi_updates(monkeypatch, context):
@@ -247,6 +401,8 @@ def test_stt_groq_contract_and_original_fallback(monkeypatch):
         call["data"]["language"] == "hi"
         and call["data"]["response_format"] == "verbose_json"
     )
+    assert call["data"]["temperature"] == 0
+    assert call["data"]["prompt"] == stt.STT_PROMPT
 
 
 def test_stt_conversion_uses_16k_mono(monkeypatch):

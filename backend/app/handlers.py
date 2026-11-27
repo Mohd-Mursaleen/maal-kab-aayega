@@ -5,12 +5,17 @@ from time import perf_counter
 
 from . import db, llm, tts
 from .dates import hindi_date
-from .extractor import extract, item_name
+from .extractor import extract, item_name, romanize
 from .numbers import hindi_number
 
 
 def fmt(qty) -> str:
     return f"{qty:g}"
+
+
+def item_quantity(qty, line) -> str:
+    unit = f"{line['unit']} " if line.get("unit", "pcs") != "pcs" else ""
+    return f"{fmt(qty)} {unit}{item_name(line['item'])}"
 
 
 def reply(conn, chat_id, text, *, kind="text", meta=None):
@@ -79,7 +84,7 @@ def answer_question(conn, extraction):
         )
     selected = pos
     if intent == "question_supplier_eta":
-        raw = extraction["raw"].lower()
+        raw = romanize(extraction["raw"])
         selected = [
             po
             for po in pos
@@ -108,7 +113,7 @@ def answer_question(conn, extraction):
             if intent == "question_today" and when > limit and line["due_date"] > today:
                 continue
             orders.add(po["po_number"])
-            label = f"{po['supplier']} {'has' if english else 'ke'} {fmt(line['qty'])} {item_name(line['item'])}"
+            label = f"{po['supplier']} {'has' if english else 'ke'} {item_quantity(line['qty'], line)}"
             if line["status"] == "delayed":
                 label += " late,"
             label += " " + _eta(line, today, english)
@@ -137,7 +142,10 @@ def _choose_po(pos, extraction):
     matched = [
         po
         for po in pos
-        if any(item_name(line["item"]) in names for line in po["lines"])
+        if any(
+            item_name(line["item"]) in names and line["status"] != "received"
+            for line in po["lines"]
+        )
     ]
     candidates = matched or pos
     return candidates[0] if len(candidates) == 1 else None
@@ -180,6 +188,7 @@ def _proposal(pos, extraction):
                     "line_id": line["id"],
                     "item": line["item"],
                     "qty": item["qty"],
+                    "unit": line["unit"],
                     "due_date": line["due_date"],
                     "old_date": line["dispatch_date"],
                     "dispatch_date": item.get("dispatch_date")
@@ -223,7 +232,7 @@ def _readback(proposal, today):
                 if when
                 else ("date needed" if english else "date bataiye")
             )
-            phrase = f"{fmt(line['qty'])} {item_name(line['item'])} {day}"
+            phrase = f"{item_quantity(line['qty'], line)} {day}"
             if when and when > line["due_date"]:
                 phrase += (
                     f" (due {int(line['due_date'][-2:])} se late)"
@@ -241,16 +250,20 @@ def _delay_alert(conn, update, line, english):
     ).days
     if days <= 0:
         return None
-    when = date.fromisoformat(line["dispatch_date"]).strftime("%A")
     if english:
+        when = date.fromisoformat(line["dispatch_date"]).strftime("%A")
         text = f"{update['supplier']}: {item_name(line['item'])} is {days} days late."
         if update["needed_for"]:
             text += f" {update['needed_for']} may stop on {when}."
         text += " Call supplier?"
     else:
-        text = f"{update['supplier']} ka {item_name(line['item'])} {hindi_number(days)} din late hai."
+        text = f"{update['supplier']} ka {item_name(line['item'])} {hindi_number(days)} din late hai"
         if update["needed_for"]:
-            text += f" {when} ko {update['needed_for']} ruk sakti hai."
+            when = hindi_date(line["dispatch_date"], db.today(conn))
+            if not when.endswith(" ko"):
+                when += " ko"
+            text += f", {when} {update['needed_for']} ruk sakti hai"
+        text += "."
         text += " Supplier ko call karun?"
     return reply(
         conn,
@@ -285,6 +298,12 @@ def _save_logistics(conn, po_number, extraction):
                 f"UPDATE po_lines SET {field}=? WHERE po_number=?",
                 (extraction[field], po_number),
             )
+    po = db.one(conn, "SELECT chat_id FROM pos WHERE po_number=?", (po_number,))
+    if po:
+        conn.execute(
+            "INSERT OR REPLACE INTO state VALUES (?,?)",
+            (f"last_updated_po:{po['chat_id']}", str(po_number)),
+        )
 
 
 def _confirm(conn, chat_id, proposal, today):
@@ -381,19 +400,19 @@ def _received(conn, chat_id, pos, extraction):
         "UPDATE po_lines SET received_qty=?,short_qty=?,status='received' WHERE id=?",
         (received, short, line["id"]),
     )
-    text = f"PO {po['po_number']} {'received' if english else 'ke'} {fmt(received)} {item_name(line['item'])} receive."
+    text = f"PO {po['po_number']} {'received' if english else 'ke'} {item_quantity(received, line)} receive."
     alerts = []
     if short:
         text += (
-            f" {fmt(short)} short; notify {po['supplier'].split()[0]}?"
+            f" {item_quantity(short, line)} short; notify {po['supplier'].split()[0]}?"
             if english
-            else f" {fmt(short)} {item_name(line['item'])} short hai, {po['supplier'].split()[0]} ko bata doon?"
+            else f" {item_quantity(short, line)} short hai, {po['supplier'].split()[0]} ko bata doon?"
         )
         alerts.append(
             reply(
                 conn,
                 "manager",
-                f"PO {po['po_number']} ({po['supplier']}): {fmt(short)} {item_name(line['item'])} short receive hua.",
+                f"PO {po['po_number']} ({po['supplier']}): {item_quantity(short, line)} short receive hua.",
                 kind="alert",
                 meta={"po_number": po["po_number"], "short_qty": short},
             )
@@ -408,14 +427,11 @@ def _process(conn, chat, extraction, stt_confidence):
     english = extraction["language"] == "en"
     intent = extraction["intent"]
     if stt_confidence < 0.45 or intent == "unclear":
-        # Empty sample has no language cues; retain the demo's Hinglish retry.
         return [
             reply(
                 conn,
                 chat_id,
-                "Audio was unclear. Please say that again?"
-                if english and extraction["raw"]
-                else "Awaaz saaf nahi aayi, ek baar phir bolna?",
+                "Awaaz saaf nahi aayi, ek baar phir bolna?",
             )
         ]
     if intent.startswith("question_"):
@@ -532,6 +548,14 @@ def _process(conn, chat, extraction, stt_confidence):
                     line["eta_note"] = line["eta_note"] or extraction["eta_note"]
             return _confirm(conn, chat_id, proposal, today)
         po = _choose_po(pos, extraction)
+        if not po and extraction.get("po_number") is None:
+            recent = db.one(
+                conn, "SELECT value FROM state WHERE key=?", (f"last_updated_po:{chat_id}",)
+            )
+            if recent:
+                po = next(
+                    (po for po in pos if po["po_number"] == int(recent["value"])), None
+                )
         numbers = (
             [extraction["po_number"]]
             if extraction.get("po_number") and po
@@ -627,6 +651,8 @@ def handle_turn(
             if stt_confidence >= 0.45
             else extract(transcript, context)
         )
+        if stt_confidence < 0.45:
+            extraction.update(intent="unclear", confidence=0.2, received_qty=None)
         messages = _process(conn, chat, extraction, stt_confidence)
         after = db.board(conn)
         changed = [po["po_number"] for old, po in zip(before, after) if old != po]

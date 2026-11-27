@@ -95,12 +95,13 @@ def vehicle_number(text: str) -> str | None:
     text = re.sub(r"[-–]", " ", text.upper())
     # Permit speech transcripts to split the final four digits: "45 21".
     match = re.search(
-        r"\b([A-Z]{2})\s*(\d{1,2})\s*([A-Z]{1,3})\s*((?:\d\s*){4})(?!\d)", text
+        r"\b([A-Z]\s*[A-Z])\s*(\d{1,2})\s*((?:[A-Z]\s*){1,3})((?:\d\s*){4})(?!\d)", text
     )
     if not match:
         return None
     state, district, series, digits = match.groups()
-    return f"{state}{district} {series} {re.sub(r'\s', '', digits)}"
+    state, series, digits = (re.sub(r"\s", "", part) for part in (state, series, digits))
+    return f"{state}{district} {series} {digits}"
 
 
 def hindi_number(n: int) -> str:
