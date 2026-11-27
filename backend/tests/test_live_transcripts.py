@@ -2,8 +2,134 @@
 
 import pytest
 
-from app import db, handlers
+from app import db, handlers, samples
 from app.extractor import extract, romanize
+from app.numbers import normalize_quantity, normalize_spoken
+from app.speech import DEV, ROMAN, number_words, to_speech, to_speech_roman
+
+
+def test_e2_whisper_roman_weekday(context):
+    transcript = "Coil Somwaar se pehle nahi ho payega."
+    result = extract(transcript, context("gupta"))
+    assert result["intent"] == "delay"
+    assert result["dispatch_date"] == result["delay_date"] == "2026-11-30"
+    assert result["items"][0]["dispatch_date"] == "2026-11-30"
+
+
+def test_e2_whisper_punctuated_vehicle(context):
+    transcript = "MH 12, A, B, 4521, Bill Shaam ko."
+    result = extract(transcript, context())
+    assert result["intent"] == "missing_info"
+    assert result["vehicle_number"] == "MH12 AB 4521"
+    assert result["invoice_note"] == "shaam ko"
+
+
+@pytest.mark.parametrize("spoken,expected", [
+    ("चारसो अड़तालीस", "448"), ("चार हजार आठसो", "4800"),
+    ("chaarso adtaalis", "448"), ("chaar hazaar aathsau", "4800"),
+])
+def test_e2_whisper_fused_hundreds(spoken, expected):
+    assert normalize_spoken(spoken) == expected
+
+
+def test_e2_whisper_receipt_fused_hundreds_exact_reply_parity(context, client):
+    transcript = "पी ओ, चारसो अड़तालीस का माल आ गया, चार हजार आठसो नट।"
+    result = extract(transcript, context("store"))
+    assert result["intent"] == "received"
+    assert result["po_number"] == 448
+    assert result["received_qty"] == 4800
+    actual = handlers.handle_turn("store", transcript, stt_confidence=0.86, source="whisper")
+    client.post("/api/demo/reset").raise_for_status()
+    reference = handlers.handle_turn("store", "PO 448 ka maal aa gaya, 4800 nut.")
+    assert actual["user_message"]["transcript"] == transcript
+    assert [message["text"] for message in actual["bot_messages"]] == [
+        message["text"] for message in reference["bot_messages"]
+    ] == [
+        "PO 448 ke 4800 nut receive. 200 nut short hai, Sharma ko bata doon?",
+        "PO 448 (Sharma Fasteners): 200 nut short receive hua.",
+    ]
+
+
+@pytest.mark.parametrize("transcript,confidence", [
+    ("Sir, PO 448causti ka maal kal subah niklega, 6x6\ue000 ke 5000\ue000 nut, washer parso bhejunga.", 0.31),
+    ("PO 448 کا مال آ گیا, 4800 unint.", 0.19),
+])
+def test_e2_malformed_low_confidence_whisper_still_retries(transcript, confidence, client):
+    result = handlers.handle_turn("sharma", transcript, stt_confidence=confidence, source="whisper")
+    assert result["extraction"]["intent"] == "unclear"
+    assert result["pos_changed"] == []
+    assert [message["text"] for message in result["bot_messages"]] == [
+        "Awaaz saaf nahi aayi, ek baar phir bolna?"
+    ]
+
+
+@pytest.mark.parametrize('script', ['dev', 'roman'])
+@pytest.mark.parametrize('n', list(range(100)) + [100, 101, 123, 448, 451, 615, 686, 800, 1000, 1100, 1250, 2000, 4800, 5000, 15000, 125000, 2500000, 9999999])
+def test_spoken_number_round_trip(n, script):
+    spoken = number_words(n, script)
+    assert normalize_quantity(spoken) == n
+    assert normalize_spoken(spoken) == str(n)
+
+
+@pytest.mark.parametrize('spoken,expected', [
+    ('chaar sau adtalis', 448), ('chaar so artaalis', 448),
+    ('chaar saw adtaalees', 448), ('ek lakh pachees hajaar', 125000),
+    ('pachchees hazar', 25000), ('ikkis', 21), ('chaar hazaar aath sau', 4800),
+    ('gyaarah sau', 1100), ('teen sau', 300), ('do sau', 200),
+    ('dhai ton', 2.5), ('dedh ton', 1.5), ('2 ton', 2),
+    ('teen din', 3), ('do din', 2),
+])
+def test_spoken_number_variants(spoken, expected):
+    assert normalize_quantity(spoken) == expected
+
+
+@pytest.mark.parametrize('spoken,expected', [
+    ('एम एच बारह ए बी पैंतालीस इक्कीस', 'MH12 AB 4521'),
+    ('em ech baarah, e bi, paintaalees ikkees', 'MH12 AB 4521'),
+    ('जी जे पाँच ए बी बारह चौंतीस', 'GJ05 AB 1234'),
+    ('ji je paanch e bi baarah chauntees', 'GJ05 AB 1234'),
+    ('एम एच बारह ए बी शून्य शून्य शून्य पाँच', 'MH12 AB 0005'),
+    ('em ech baarah e bi shunya shunya shunya paanch', 'MH12 AB 0005'),
+    ('छह बाई छह', '6x6'), ('chhe by chhe', '6x6'),
+    ('एम बारह', 'M12'), ('em baarah', 'M12'),
+    ('अट्ठाईस तारीख', '28'), ('atthaais taareekh', '28'),
+    ('ग्यारह बजे', '11 baje'), ('पी ओ चार सौ अड़तालीस', 'po 448'),
+])
+def test_spoken_identifier_context(spoken, expected):
+    assert romanize(spoken) == expected.lower()
+
+
+def test_letter_names_only_change_in_structured_identifiers():
+    text = 'ji ke paas e bi aur pi hai'
+    assert normalize_spoken(text) == text
+
+
+@pytest.mark.parametrize('sample', samples.all_samples(), ids=lambda s: s['id'])
+@pytest.mark.parametrize('speak', [to_speech, to_speech_roman], ids=['dev', 'roman'])
+def test_every_spoken_manifest_sample_extracts_like_digits(sample, speak, context):
+    ctx = context(sample['chat_id'])
+    if sample['id'] == '07b_gupta_pick':
+        ctx['pending'] = {'kind': 'which_po', 'payload': {'candidates': [451, 452]}}
+    original = extract(sample['transcript'], ctx)
+    spoken = extract(speak(sample['transcript']), ctx)
+    for key in original.keys() - {'raw', 'language'}:
+        assert spoken[key] == original[key], (sample['id'], key)
+
+
+@pytest.mark.parametrize('speak', [to_speech, to_speech_roman], ids=['dev', 'roman'])
+def test_manifest_spoken_replies_and_board_match_digit_replay(client, speak):
+    def replay(convert):
+        client.post('/api/demo/reset').raise_for_status()
+        turns = []
+        for sample in samples.all_samples():
+            result = handlers.handle_turn(sample['chat_id'], convert(sample['transcript']),
+                                          stt_confidence=0.2 if sample['id'] == '09_noise' else 1)
+            # Forwarded messages preserve the user's exact transcript by design.
+            own = [(m['chat_id'], m['text']) for m in result['bot_messages'] if 'forwarded_from' not in m['meta_json']]
+            turns.append(own)
+        with db.get_conn() as conn:
+            return turns, db.board(conn)
+    assert replay(speak) == replay(lambda t: t)
 
 
 @pytest.mark.parametrize("transcript", [

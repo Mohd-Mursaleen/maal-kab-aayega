@@ -52,7 +52,7 @@ def refresh_summary(conn):
         conn, "SELECT id FROM messages WHERE chat_id='manager' AND kind='pinned'"
     )
     if existing:
-        conn.execute("UPDATE messages SET text=? WHERE id=?", (text, existing["id"]))
+        conn.execute("UPDATE messages SET text=?,speech_text=? WHERE id=?", (text, tts.speech_text(text), existing["id"]))
     else:
         reply(conn, "manager", text, kind="pinned")
 
@@ -111,7 +111,7 @@ def answer_question(conn, extraction):
                 if english
                 else "Abhi koi dispatch date nahi mili."
             )
-    parts, orders = [], set()
+    parts = []
     named_suppliers, named_vehicles = set(), set()
     limit = (date.fromisoformat(today) + timedelta(days=2)).isoformat()
     for po in selected:
@@ -121,7 +121,6 @@ def answer_question(conn, extraction):
             when = line["dispatch_date"] or line["due_date"]
             if intent == "question_today" and when > limit and line["due_date"] > today:
                 continue
-            orders.add(po["po_number"])
             if intent == "question_supplier_eta":
                 label = (
                     f"{po['supplier']}: "
@@ -150,7 +149,8 @@ def answer_question(conn, extraction):
             "No arrivals scheduled." if english else "Abhi koi maal scheduled nahi hai."
         )
     prefix = (
-        f"{len(orders) if english else hindi_number(len(orders)).capitalize()} order. "
+        (f"{len(parts)} {'item' if len(parts) == 1 else 'items'}. " if english
+         else f"{hindi_number(len(parts)).capitalize()} item. ")
         if intent == "question_today"
         else ""
     )

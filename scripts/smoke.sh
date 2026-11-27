@@ -17,9 +17,9 @@ for sample in 01_sharma_update 02_sharma_yes 03_sharma_vehicle; do
     python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["bot_messages"], r; print(" ".join(m["text"] for m in r["bot_messages"]))'
 done
 
-# Step 4: store keeper question, with a cached Hindi voice reply.
+# Step 4: store keeper question, counting the four listed parts.
 curl -fsS -X POST "$base/api/chats/store/voice" -F sample_id=04_store_today > /tmp/step4.json
-python3 -c 'import json; r=json.load(open("/tmp/step4.json")); text=" ".join(m["text"] for m in r["bot_messages"]); assert all(s in text for s in ("Sharma", "5000", "MH12 AB 4521")), text; print(text); print("audio:", r["bot_messages"][0].get("audio_url"))'
+python3 -c 'import json,re; r=json.load(open("/tmp/step4.json")); text=" ".join(m["text"] for m in r["bot_messages"]); assert text.startswith("Chaar item."), text; assert all(s in text for s in ("Sharma", "5000", "MH12 AB 4521")), text; assert all(m.get("speech_text") and not re.search(r"[0-9A-Za-z]", m["speech_text"]) for m in r["bot_messages"]); print(text); print("audio:", r["bot_messages"][0].get("audio_url"))'
 audio=$(python3 -c 'import json; print(json.load(open("/tmp/step4.json"))["bot_messages"][0].get("audio_url") or "")')
 if [ -n "$audio" ]; then curl -fsSI "$base$audio" | grep -qi "content-type: audio" && echo "bot voice note served"; else echo "WARN: no bot audio (TTS unavailable, browser fallback)"; fi
 

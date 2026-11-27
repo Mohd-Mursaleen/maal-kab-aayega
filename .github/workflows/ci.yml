@@ -47,4 +47,5 @@ jobs:
       - name: Run backend tests
         env:
           PYTHONPATH: backend
+          TTS_DISABLED: "1"
         run: pytest backend/tests -q

@@ -2,7 +2,11 @@
 
 import re
 
+from .speech import DEV, ROMAN, LETTER_DEV, LETTER_ROMAN, _word_pattern
+
 WORDS = {
+    **dict(zip(ROMAN, range(100))),
+    **dict(zip(DEV, range(100))),
     "ek": 1,
     "one": 1,
     "do": 2,
@@ -29,17 +33,35 @@ WORDS = {
     "dhai": 2.5,
     "adhai": 2.5,
     "dedh": 1.5,
+    "ढाई": 2.5, "डेढ़": 1.5,
+    "adtalis": 48, "adtaalis": 48, "artaalis": 48, "artalis": 48,
+    "pachees": 25, "pachis": 25, "pachchis": 25, "ikkis": 21,
+    "ikais": 21, "teis": 23, "teyis": 23, "chhiyalis": 46,
+    "chhiyasi": 86, "chiyassi": 86, "छः": 6, "छे": 6,
+    "पांच": 5, "पन्द्रह": 15, "अठ्ठाईस": 28, "अडतालीस": 48,
+    "अड़तालिस": 48, "इकीस": 21,
 }
 SCALES = {
     "sau": 100,
+    "so": 100, "saw": 100, "सौ": 100,
     "hundred": 100,
     "hazaar": 1000,
     "hazar": 1000,
+    "hajaar": 1000, "हज़ार": 1000, "हजार": 1000,
     "thousand": 1000,
     "lakh": 100000,
+    "laakh": 100000, "लाख": 100000,
 }
 NUMBER_RE = re.compile(
-    rf"\b(?:\d[\d,]*(?:\.\d+)?k?|{'|'.join(WORDS)}|{'|'.join(SCALES)})\b", re.I
+    r"(?<![\w\u0900-\u097f])(?:\d+(?:,\d+)*(?:\.\d+)?k?|"
+    + "|".join(re.escape(w) for w in sorted({**WORDS, **SCALES}, key=len, reverse=True))
+    + r")(?![\w\u0900-\u097f])", re.I
+)
+FUSED_HUNDREDS_RE = re.compile(
+    r"(?<![\w\u0900-\u097f])(" + "|".join(
+        re.escape(word) for word in sorted(WORDS, key=len, reverse=True)
+        if 0 < WORDS[word] < 100 and float(WORDS[word]).is_integer()
+    ) + r")(सौ|सो|sau|so)(?![\w\u0900-\u097f])", re.I,
 )
 
 
@@ -86,13 +108,81 @@ def normalize_quantity(text: str) -> float | None:
 
 
 def normalize_sizes(text: str) -> str:
+    text = normalize_spoken(text)
     text = re.sub(r"\b(?:chhe|six|che)\b", "6", text, flags=re.I)
     text = re.sub(r"\b(\d+)\s*(?:x|by|bai|×)\s*(\d+)\b", r"\1x\2", text, flags=re.I)
     return re.sub(r"\b(?:em\s+|m\s*)(\d+)\b", r"M\1", text, flags=re.I)
 
 
+# Letter names are interpreted only inside a complete registration or M-size.
+# In particular e/ke/ji/so must not turn ordinary Hinglish words into letters.
+LETTER_ALIASES = {
+    **{v.lower(): k for k, v in LETTER_DEV.items()},
+    **{v: k for k, v in LETTER_ROMAN.items()},
+    **{k.lower(): k for k in LETTER_DEV},
+    "ay": "A", "bee": "B", "cee": "C", "dee": "D", "gee": "G",
+    "aitch": "H", "etch": "H", "jay": "J", "kay": "K", "pee": "P",
+    "ar": "R", "tee": "T", "double u": "W", "zed": "Z", "ज़ेड": "Z",
+    "e": "A",  # Hindi ए names A; Latin E is normally spoken ee/ई.
+}
+_LETTER = "(?:" + "|".join(re.escape(w) for w in sorted(LETTER_ALIASES, key=len, reverse=True)) + ")"
+_SEP = r"[\s,]+"
+_PAIR_WORD = "(?:" + "|".join(re.escape(w) for w in sorted(WORDS, key=len, reverse=True) if 0 <= WORDS[w] < 100) + r"|\d{1,2})"
+_SPOKEN_PLATE = re.compile(
+    rf"(?<![\w\u0900-\u097f])(?P<state>{_LETTER}{_SEP}{_LETTER}){_SEP}"
+    rf"(?P<district>{_PAIR_WORD}){_SEP}"
+    rf"(?P<series>{_LETTER}(?:{_SEP}{_LETTER}){{0,2}}){_SEP}"
+    rf"(?P<first>{_PAIR_WORD}(?:{_SEP}{_PAIR_WORD})?)" + _SEP
+    + rf"(?P<second>{_PAIR_WORD}(?:{_SEP}{_PAIR_WORD})?)(?![\w\u0900-\u097f])", re.I,
+)
+
+
+def normalize_spoken(text: str) -> str:
+    """Restore numbers and structured identifiers in Roman or Hindi STT output."""
+    # Whisper can output Hindi numerals as well as Hindi number words.
+    text = text.translate(str.maketrans("०१२३४५६७८९", "0123456789"))
+    # Whisper joins spoken hundreds: चारसो अड़तालीस, चार हजार आठसो.
+    text = FUSED_HUNDREDS_RE.sub(
+        lambda match: match[1] + (" सौ" if match[2] in ("सौ", "सो") else " sau"), text,
+    )
+
+    def plate(match):
+        def letters(part):
+            return "".join(LETTER_ALIASES[w.lower()] for w in re.split(_SEP, part))
+
+        def pair(part):
+            tokens = re.split(_SEP, part)
+            values = [int(number_value(w)) for w in tokens]
+            if len(values) == 2 and values[0] == 0 and 0 <= values[1] <= 9:
+                return f"0{values[1]}"
+            if len(values) == 1 and 0 <= values[0] < 100:
+                return f"{values[0]:02d}"
+            return None
+
+        first, second = pair(match['first']), pair(match['second'])
+        district = int(number_value(match['district']))
+        if first is None or second is None or not 0 < district < 100:
+            return match[0]
+        return f"{letters(match['state'])}{district:02d} {letters(match['series'])} {first}{second}"
+
+    text = _SPOKEN_PLATE.sub(plate, text)
+    text = re.sub(r"(?<![\w\u0900-\u097f])(?:पी\s*ओ|pi\s+o|pee\s+oh)\b", "PO", text, flags=re.I)
+    # Hindi ओ is not an ASCII word boundary; the explicit guard handles it.
+    text = re.sub(r"पी\s*ओ(?![\w\u0900-\u097f])", "PO", text)
+    for start, end, value in reversed(quantities(text)):
+        original = text[start:end]
+        if re.fullmatch(r"\d+(?:\.\d+)?", original):
+            continue  # Preserve leading zeroes and already canonical digit tokens.
+        digits = str(int(value)) if value.is_integer() else str(value)
+        text = text[:start] + digits + text[end:]
+    text = re.sub(r"\b(\d+)\s*(?:by|bai|x|×|बाई)\s*(\d+)\b", r"\1x\2", text, flags=re.I)
+    text = re.sub(r"(?<![\w\u0900-\u097f])(?:एम|em|m)\s*(\d+)\b", r"M\1", text, flags=re.I)
+    text = re.sub(r"(?<=\d)\s+(?:तारीख|तारीख़|taareekh|tareekh|tarikh)\b", "", text, flags=re.I)
+    return text
+
+
 def vehicle_number(text: str) -> str | None:
-    text = re.sub(r"[-–]", " ", text.upper())
+    text = re.sub(r"[-–,]", " ", text.upper())
     # Permit speech transcripts to split the final four digits: "45 21".
     match = re.search(
         r"\b([A-Z]\s*[A-Z])\s*(\d{1,2})\s*((?:[A-Z]\s*){1,3})((?:\d\s*){4})(?!\d)", text

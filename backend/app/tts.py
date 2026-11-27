@@ -14,6 +14,7 @@ from time import monotonic, sleep
 import httpx
 
 from .db import BACKEND_DIR
+from .speech import to_speech
 
 TTS_DIR = BACKEND_DIR / "media/tts"
 SPEAKERS = {
@@ -26,6 +27,7 @@ SPEAKERS = {
 SARVAM_URL = "https://api.sarvam.ai/text-to-speech"
 SARVAM_MODEL = "bulbul:v3"
 EDGE_VOICE = "hi-IN-SwaraNeural"
+CACHE_VERSION = "v3-hindi-numbers"
 # Match whole vehicle registrations first, protecting their trailing four digits.
 _QUANTITIES = re.compile(
     r"\b[A-Z]{2}\s*\d{1,2}\s*[A-Z]{1,3}\s*\d{4}\b"
@@ -65,8 +67,12 @@ def live_provider() -> str:
     return "browser"
 
 
+def speech_text(text: str) -> str:
+    return to_speech(text)
+
+
 def cache_path(text: str, speaker_id: str) -> Path:
-    name = hashlib.sha1((text + "|" + speaker_id).encode()).hexdigest() + ".mp3"
+    name = hashlib.sha1((speech_text(text) + "|" + speaker_id + "|" + CACHE_VERSION).encode()).hexdigest() + ".mp3"
     return TTS_DIR / name
 
 
@@ -78,7 +84,7 @@ def sarvam_wav(
     key = os.getenv("SARVAM_API_KEY", "").strip()
     if not key:
         raise ValueError("SARVAM_API_KEY is required")
-    text = comma_quantities(text)
+    text = speech_text(text)
     if not text or len(text) > 2500:
         raise ValueError("Sarvam text must contain 1 to 2500 characters")
     deadline = monotonic() + timeout
@@ -159,7 +165,7 @@ def _edge_speech(text: str, path: Path, timeout: float) -> str | None:
 
         async def generate():
             await asyncio.wait_for(
-                edge_tts.Communicate(text, EDGE_VOICE).save(str(temporary)),
+                edge_tts.Communicate(speech_text(text), EDGE_VOICE).save(str(temporary)),
                 timeout=timeout,
             )
 

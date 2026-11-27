@@ -8,6 +8,8 @@ from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
+from .speech import to_speech
+
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 LOCK = threading.RLock()
 TABLES = ("pending", "messages", "po_lines", "pos", "chats", "state")
@@ -33,7 +35,7 @@ CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY, chat_id TEXT NOT NULL REFERENCES chats(id),
     sender TEXT NOT NULL CHECK(sender IN ('user','bot')),
     kind TEXT NOT NULL CHECK(kind IN ('voice','text','alert','pinned','system')),
-    text TEXT, transcript TEXT, audio_url TEXT, meta_json TEXT NOT NULL DEFAULT '{}',
+    text TEXT, speech_text TEXT, transcript TEXT, audio_url TEXT, meta_json TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_pinned_per_chat ON messages(chat_id) WHERE kind='pinned';
@@ -126,8 +128,9 @@ def message(
     meta=None,
 ) -> dict:
     cursor = conn.execute(
-        "INSERT INTO messages(chat_id,sender,kind,text,transcript,audio_url,meta_json) VALUES (?,?,?,?,?,?,?)",
-        (chat_id, sender, kind, text, transcript, audio_url, json.dumps(meta or {})),
+        "INSERT INTO messages(chat_id,sender,kind,text,speech_text,transcript,audio_url,meta_json) VALUES (?,?,?,?,?,?,?,?)",
+        (chat_id, sender, kind, text, to_speech(text) if sender == "bot" else None,
+         transcript, audio_url, json.dumps(meta or {})),
     )
     return one(conn, "SELECT * FROM messages WHERE id=?", (cursor.lastrowid,))
 
@@ -163,6 +166,10 @@ def init_schema(reset: bool = False):
             for table in TABLES:
                 conn.execute(f"DROP TABLE IF EXISTS {table}")
         conn.executescript(SCHEMA)
+        if "speech_text" not in {row[1] for row in conn.execute("PRAGMA table_info(messages)")}:
+            conn.execute("ALTER TABLE messages ADD COLUMN speech_text TEXT")
+        for row in query(conn, "SELECT id,text FROM messages WHERE sender='bot' AND speech_text IS NULL"):
+            conn.execute("UPDATE messages SET speech_text=? WHERE id=?", (to_speech(row["text"] or ""), row["id"]))
         if conn.execute("SELECT count(*) FROM chats").fetchone()[0]:
             return
         business_day = date.fromisoformat(

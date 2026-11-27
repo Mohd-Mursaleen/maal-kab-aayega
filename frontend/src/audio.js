@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 // Exactly one owner for real clips, browser Hindi speech, or transcript timing.
 let snapshot = { key: null, text: '', playing: false, progress: 0, duration: 0, missing: [], error: '' }
 const listeners = new Set()
-let player, ticker, resolvePlayback, utterance, synthesis, audioContext
+let player, ticker, resolvePlayback, utterance, synthesis, audioContext, speechText = ''
 let mode = '', elapsed = 0, lastTick = 0, stalled = 0, previousTime = 0, generation = 0
 const update = (patch) => { snapshot = { ...snapshot, ...patch }; listeners.forEach((fn) => fn()) }
 const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn) }
@@ -70,13 +70,13 @@ function speak() {
   mode = 'speech'
   elapsed = 0
   const token = generation
-  utterance = new window.SpeechSynthesisUtterance(snapshot.text)
+  utterance = new window.SpeechSynthesisUtterance(speechText || snapshot.text)
   utterance.voice = voice
   utterance.lang = 'hi-IN'
   utterance.onend = () => { if (token === generation) finish() }
   utterance.onerror = () => { if (token === generation) finish('Browser Hindi speech unavailable') }
   utterance.onboundary = (event) => {
-    if (token === generation && snapshot.playing && Number.isFinite(event.charIndex)) update({ progress: Math.min(.99, event.charIndex / Math.max(1, snapshot.text.length)) })
+    if (token === generation && snapshot.playing && Number.isFinite(event.charIndex)) update({ progress: Math.min(.99, event.charIndex / Math.max(1, (speechText || snapshot.text).length)) })
   }
   update({ error: 'Using browser Hindi speech' })
   try { synthesis.resume(); synthesis.speak(utterance) } catch { finish('Browser Hindi speech unavailable') }
@@ -117,8 +117,9 @@ function tick() {
     if (elapsed > (snapshot.duration * 2 + 8) * 1000) finish('Browser Hindi speech timed out')
   }
 }
-export function playUrl(url, { key = url || 'speech', text = '' } = {}) {
+export function playUrl(url, { key = url || 'speech', text = '', speech_text = '' } = {}) {
   stopAudio()
+  speechText = speech_text
   update({ key, text, playing: true, duration: Math.max(1, text.length * .055), progress: 0 })
   mode = 'media'; elapsed = stalled = previousTime = 0; lastTick = performance.now()
   return new Promise((resolve) => {
@@ -142,12 +143,12 @@ export function playUrl(url, { key = url || 'speech', text = '' } = {}) {
     audio.play().then(() => { if (player === audio && !snapshot.playing) audio.pause() }).catch(failed)
   })
 }
-export function playAudio({ key, url, text }, { autoplay = false } = {}) {
+export function playAudio({ key, url, text, speech_text }, { autoplay = false } = {}) {
   if (!autoplay && snapshot.key === key && snapshot.progress < 1) {
     if (snapshot.playing) pauseAudio(); else resumeAudio()
     return
   }
-  return playUrl(url, { key, text })
+  return playUrl(url, { key, text, speech_text })
 }
 export function unlockAudio() {
   const AudioContext = window.AudioContext || window.webkitAudioContext

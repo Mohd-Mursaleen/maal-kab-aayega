@@ -66,12 +66,27 @@ while IFS=: read -r chat sample expected; do
 import json
 import os
 import sys
+from pathlib import Path
 from app import db, handlers, samples
 
 with open(sys.argv[1]) as stream:
     result = json.load(stream)
 extraction = result['extraction']
 stt_confidence = json.loads(result['user_message']['meta_json'])['stt_confidence']
+transcripts_file = os.getenv('MKA_WHISPER_TRANSCRIPTS')
+if transcripts_file:
+    target = Path(transcripts_file).expanduser()
+    entries = json.loads(target.read_text()) if target.exists() else []
+    entries.append({
+        'iteration': int(os.getenv('MKA_LIVE_ITERATION', '1')),
+        'chat_id': sys.argv[2], 'sample_id': sys.argv[3],
+        'transcript': result['user_message']['transcript'],
+        'source': result['source'], 'stt_confidence': stt_confidence,
+        'extraction': extraction,
+        'replies': [message['text'] for message in result['bot_messages']],
+    })
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(entries, ensure_ascii=False, indent=2) + '\n')
 print(f'{sys.argv[2]}/{sys.argv[3]}')
 print(f"  transcript: {result['user_message']['transcript']}")
 print(f"  source={result['source']} intent={extraction['intent']} "
@@ -79,16 +94,21 @@ print(f"  source={result['source']} intent={extraction['intent']} "
       f"latency_ms={result['latency_ms']}")
 for message in result['bot_messages']:
     print(f"  {message['chat_id']}: {message['text']}")
-assert result['source'] == 'whisper', 'Audio did not go through Whisper'
-assert extraction['intent'] == sys.argv[4], f'Expected intent {sys.argv[4]}'
 # Replay manifest transcripts into a separate, keyless DB to verify reply parity.
 os.environ['GROQ_API_KEY'] = ''
 os.environ['DB_PATH'] = os.path.join(os.path.dirname(sys.argv[1]), 'demo.db')
 db.init_schema()
 reference = handlers.handle_turn(sys.argv[2], samples.get_sample(sys.argv[3])['transcript'])
-assert [message['text'] for message in result['bot_messages']] == [
-    message['text'] for message in reference['bot_messages']
-], 'Live replies differ from the no-key manifest path'
+assert result['source'] == 'whisper', 'Audio did not go through Whisper'
+assert extraction['intent'] == sys.argv[4], (
+    f"Expected intent {sys.argv[4]}; actual={extraction['intent']}"
+)
+actual_replies = [message['text'] for message in result['bot_messages']]
+expected_replies = [message['text'] for message in reference['bot_messages']]
+assert actual_replies == expected_replies, (
+    f'Live replies differ from the no-key manifest path: '
+    f'actual={actual_replies!r}; expected={expected_replies!r}'
+)
 PY
   then failed=1; fi
 done <<'STEPS'

@@ -163,7 +163,7 @@ export class StoryRunner {
     if (ctx.fast) return
     await this.gate(ctx)
     const key = message.audioKey || messageKey(message)
-    await this.active(playUrl(message.audio_url, { key, text: message.transcript || message.text || '' }), ctx)
+    await this.active(playUrl(message.audio_url, { key, text: message.transcript || message.text || '', speech_text: message.speech_text }), ctx)
     await this.gate(ctx)
   }
   startTurn(s, ctx) {

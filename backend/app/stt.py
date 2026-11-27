@@ -16,9 +16,9 @@ MAX_BYTES = 25 * 1024 * 1024
 MAX_SECONDS = 180
 EXTENSIONS = {".webm", ".ogg", ".mp4", ".m4a", ".mp3", ".wav"}
 STT_PROMPT = (
-    "Hinglish voice note, Roman script. Sir, PO 448 ka maal kal subah niklega, "
-    "6x6 ke 5000 nut, washer parso bhejunga. Gaadi MH12 AB 4521, bill shaam ko. "
-    "CR coil Monday se pehle nahi ho payega. Aaj kaunsa maal aana hai? "
+    # Vocabulary context only: full example sentences can contaminate recognition.
+    "फ़ैक्टरी की हिंदी वॉइस नोट। माल, पी ओ, नट, वॉशर, कॉइल, कार्टन, "
+    "गाड़ी, बिल, शर्मा, गुप्ता, पटेल। "
     "Carton, nut, washer, coil."
 )
 

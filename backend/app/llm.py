@@ -10,7 +10,8 @@ from datetime import date
 import httpx
 
 from .dates import resolve_date
-from .extractor import PO_RE, extract, romanize
+from .extractor import ALIASES, PO_RE, extract, item_name, romanize
+from .numbers import normalize_spoken, vehicle_number
 
 log = logging.getLogger(__name__)
 INTENTS = {
@@ -79,6 +80,12 @@ def _compact_context(context: dict, transcript: str) -> dict:
     }
 
 
+def _normalize_note(text: str) -> str:
+    """Compare annotations using the extractor's speech and item vocabulary."""
+    text = re.sub(r"[^\w\s\u0900-\u097f]", " ", romanize(text))
+    return " ".join(ALIASES.get(word, word) for word in text.split())
+
+
 def _validate(candidate: dict, rule: dict, context: dict) -> dict:
     if not isinstance(candidate, dict) or candidate.get("intent") not in INTENTS:
         raise ValueError("invalid extraction intent")
@@ -89,24 +96,53 @@ def _validate(candidate: dict, rule: dict, context: dict) -> dict:
     }:
         return rule
 
-    def merge_eta_note(base, update):
+    def merge_eta_note(base, update, source):
         note = update.get("eta_note")
         when = update.get("dispatch_date")
-        if when != base.get("dispatch_date"):
-            return note
         if when and isinstance(note, str):
+            normalized_note = _normalize_note(note)
+            normalized_source = _normalize_note(source)
             weekday = date.fromisoformat(when).strftime("%A").lower()
-            # Only a whole-note translation of the same spoken lower bound is
-            # redundant. Keep extra timing, uncertainty and other negation.
-            if re.fullmatch(
-                r"(?:not\s+before|cannot\s+be\s+before|can['’]t\s+be\s+before|no\s+earlier\s+than)\s+"
-                rf"{weekday}[.!]?",
-                note.strip(),
-                re.IGNORECASE,
-            ) and re.search(
-                rf"\b{weekday} se pehle nahi\b", romanize(rule["raw"])
-            ):
-                note = None
+            lower_bound = (
+                rf"(?:{weekday} se pehle nahi(?: ho payega)?|"
+                rf"(?:not before|cannot be before|can t be before|no earlier than) {weekday})"
+            )
+            item_names = {
+                _normalize_note(name)
+                for po in context.get("open_pos", []) for line in po["lines"]
+                for name in (line["item"], item_name(line["item"]))
+            }
+            item_prefix = "|".join(re.escape(name) for name in sorted(item_names, key=len, reverse=True))
+            redundant_bound = re.fullmatch(
+                rf"(?:(?:{item_prefix}) )?{lower_bound}", normalized_note,
+            ) and re.search(rf"\b{lower_bound}\b", normalized_source)
+            # Keep qualifications the deterministic date/timing cannot express,
+            # even when the model copied them from the whole source note.
+            extra_detail = re.search(
+                r"\b(?:after|baad|maybe|perhaps|probably|possibly|uncertain|uncertainty|"
+                r"unsure|might|tentative|shayad|shayed)\b|[\u0900-\u097f]",
+                normalized_note,
+            ) or any(
+                other != weekday for other in re.findall(
+                    r"\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
+                    normalized_note,
+                )
+            ) or any(
+                explicit != when for explicit in re.findall(r"\b\d{4}-\d{2}-\d{2}\b", romanize(note))
+            )
+            # A full transcript echo adds nothing to the deterministic fields;
+            # restoring the base note below retains its spoken subah/shaam/time.
+            # Bound paraphrases must match in full: extra timing, uncertainty,
+            # dates, other weekdays and 'after/ke baad' remain meaningful.
+            if (normalized_note == normalized_source and not extra_detail) or redundant_bound:
+                note = base.get("eta_note")
+                if not note:
+                    # Model-added items may have no deterministic item entry;
+                    # retain timing spoken for their same dispatch date.
+                    dispatch_source = re.split(r"\b(?:bill|invoice|gaadi|vehicle)\b", source)[0]
+                    source_date, source_eta = resolve_date(dispatch_source, context["demo_today"])
+                    if source_date == when:
+                        note = source_eta
         return note or base.get("eta_note")
 
     source = romanize(rule["raw"])
@@ -174,12 +210,18 @@ def _validate(candidate: dict, rule: dict, context: dict) -> dict:
                 combined["dispatch_date"] = merge_date(
                     original.get("dispatch_date"), combined.get("dispatch_date")
                 )
-                combined["eta_note"] = merge_eta_note(original, combined)
+                combined["eta_note"] = merge_eta_note(original, combined, source)
                 merged["items"].append(combined)
-        merged["eta_note"] = merge_eta_note(base, merged)
+        merged["eta_note"] = merge_eta_note(base, merged, source)
         for field in ("vehicle_number", "invoice_status", "invoice_note"):
             if merged.get(field) is None:
                 merged[field] = base.get(field)
+        note = merged.get("invoice_note")
+        if isinstance(note, str) and base.get("invoice_note"):
+            # A model may repeat the field label/case from Whisper's punctuation.
+            normalized_note = re.sub(r"^(?:bill|invoice)\s+", "", romanize(note))
+            if normalized_note == romanize(base["invoice_note"]):
+                merged["invoice_note"] = base["invoice_note"]
         return merged
 
     merged = merge_update(
@@ -205,6 +247,10 @@ def _validate(candidate: dict, rule: dict, context: dict) -> dict:
         for field in ("eta_note", "vehicle_number", "invoice_note"):
             if update.get(field) is not None and not isinstance(update[field], str):
                 raise ValueError("invalid text field")
+        if update.get("vehicle_number"):
+            canonical = vehicle_number(normalize_spoken(update["vehicle_number"]))
+            if canonical:
+                update["vehicle_number"] = canonical
         if update.get("invoice_status") not in (None, "pending", "sent"):
             raise ValueError("invalid invoice status")
         if not isinstance(update.get("items", []), list):
@@ -274,7 +320,7 @@ def extract_with_fallback(transcript: str, context: dict) -> dict:
                 {
                     "role": "user",
                     "content": json.dumps(
-                        _compact_context(context, transcript),
+                        _compact_context(context, normalize_spoken(transcript)),
                         ensure_ascii=False,
                         separators=(",", ":"),
                     ),

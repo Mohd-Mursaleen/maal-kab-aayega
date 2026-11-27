@@ -20,7 +20,7 @@ The factory should be able to speak a question, too. Asking “Sharma ka maal ka
 
 At `/`, click **Start demo**. Auto starts **ON**. The nine chapters show the messy purchase WhatsApp inbox, a supplier update, the bot's read-back, confirmation, vehicle and bill details, the store keeper's question, a confirmed delay and manager alert, the morning summary and short receipt, then all five POs. The closing board holds for five seconds before playback ends.
 
-Every scripted supplier or store message goes to the real voice API using its bundled sample; bot text, audio, alerts and board state come from the API. Decorative inbox messages and photos set the scene. The store answer keeps the backend's “Teen order” wording and shows its four item lines across three POs, with actual arrival dates.
+Every scripted supplier or store message goes to the real voice API using its bundled sample; bot text, audio, alerts and board state come from the API. Decorative inbox messages and photos set the scene. The store answer keeps the backend's “Chaar item” wording and shows its four item lines across three POs, with actual arrival dates.
 
 ### Story controls and UI
 
@@ -64,7 +64,7 @@ In Sharma Fasteners, send Vehicle + bill (`03_sharma_vehicle`). Both PO lines no
 
 Switch to Maal Kab Aayega (Store keeper). Send Aaj kaunsa maal? (`04_store_today`). This answer includes overdue goods and arrivals through the day after tomorrow.
 
-> Teen order. Gupta Steel ke 2 ton coil aaj. Sharma Fasteners ke 5000 nut kal subah, gaadi MH12 AB 4521. Sharma Fasteners ke 2000 washer late, parso, gaadi MH12 AB 4521. Patel Packaging ke 800 carton parso.
+> Chaar item. Gupta Steel ke 2 ton coil aaj. Sharma Fasteners ke 5000 nut kal subah, gaadi MH12 AB 4521. Sharma Fasteners ke 2000 washer late, parso, gaadi MH12 AB 4521. Patel Packaging ke 800 carton parso.
 
 Send Sharma ka maal? (`04b_store_sharma`).
 
@@ -164,6 +164,8 @@ set +a
 | Bot speech | Bundled Sarvam MP3s, then edge-tts for other text, then browser speech. | Bundled MP3s first; uncached replies use Sarvam when `SARVAM_API_KEY` is set, then edge-tts, then browser speech. |
 
 Browser autoplay rules can require a tap. Hindi browser speech depends on the voices installed on the device. Replies remain readable if audio is unavailable.
+
+Every text sent to a voice (bundled clips, live Sarvam, edge-tts and the browser fallback) first passes through `backend/app/speech.py`, a deterministic normaliser that rewrites it in Devanagari with numbers spoken the Hindi way: "PO 448" becomes "पी ओ चार सौ अड़तालीस", "5000 nut" becomes "पाँच हज़ार नट", "6x6" becomes "छह बाई छह", vehicle plates are read letter by letter with the digits in pairs ("एम एच बारह, ए बी, पैंतालीस इक्कीस") and dates become ordinals ("अट्ठाईस तारीख"). Chat bubbles and transcripts keep digits so they stay readable; the manifest stores the exact spoken form as `speech_text`. Spoken Hindi numbers coming back from Whisper (Roman or Devanagari, e.g. "chaar sau adtaalis", "चार हजार आठ सौ") are folded back to digits before extraction.
 
 Hindi voice is Sarvam Bulbul v3, with named voices per character: `ritu` for every bot reply and manager alert, `kabir` for Sharma, `amit` for Gupta, `rohan` for Patel and `aditya` for the store keeper. These character-fit choices are provisional and have not been assessed by listening. All demo speech clips are pre-generated and included in the repository; the unclear-audio sample remains a noise clip. Bundled replies work without a key or a speech service. Live microphone replies reuse a bundled clip when the text matches; other replies use Sarvam when its key is set, then edge-tts, then the browser voice. Sarvam is a hosted API with free credits: credit exhaustion, pricing changes, rate limits and outages can affect live synthesis.
 

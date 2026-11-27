@@ -62,7 +62,7 @@ def response(status=200, payload=None):
 @pytest.mark.parametrize("suffix", [".mp3", ".wav"])
 def test_cache_hit_needs_no_key_or_network(speech, monkeypatch, key, suffix):
     monkeypatch.setenv("SARVAM_API_KEY", key)
-    path = speech / (hashlib.sha1(b"Namaste|ritu").hexdigest() + suffix)
+    path = tts.cache_path("Namaste", "ritu").with_suffix(suffix)
     path.write_bytes(b"cached")
     calls = []
 
@@ -97,7 +97,7 @@ def test_sarvam_success_writes_mp3_atomically(speech, monkeypatch):
     monkeypatch.setattr(tts.subprocess, "run", ffmpeg)
     text = "5000 nut, gaadi MH12 AB 4521."
     result = tts.speak_hindi(text, speaker="sharma")
-    expected = hashlib.sha1((text + "|kabir").encode()).hexdigest() + ".mp3"
+    expected = hashlib.sha1((tts.speech_text(text) + "|kabir|v3-hindi-numbers").encode()).hexdigest() + ".mp3"
     assert result == f"/media/tts/{expected}"
     assert (speech / expected).read_bytes() == b"encoded mp3"
     assert sorted(p.name for p in speech.iterdir()) == [expected]
@@ -109,7 +109,7 @@ def test_sarvam_success_writes_mp3_atomically(speech, monkeypatch):
     }
     assert 0 < kwargs["timeout"] <= 6
     assert kwargs["json"] == {
-        "text": "5,000 nut, gaadi MH12 AB 4521.",
+        "text": "पाँच हज़ार नट, गाड़ी एम एच बारह, ए बी, पैंतालीस इक्कीस.",
         "language_code": "hi-IN", "model": "bulbul:v3",
         "speaker": "kabir", "speech_sample_rate": 24000,
         "output_audio_codec": "wav", "enable_preprocessing": True, "pace": 1.0,
@@ -207,6 +207,7 @@ def test_sarvam_failure_falls_back_to_edge(speech, monkeypatch):
 
     class Communicate:
         def __init__(self, text, voice):
+            assert text == "नमस्ते"
             voices.append(voice)
 
         async def save(self, path):

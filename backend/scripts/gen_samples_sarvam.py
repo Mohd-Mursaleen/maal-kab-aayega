@@ -10,10 +10,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app import samples, tts
+from app import samples, speech, tts
 
 
-def validate_clip(path):
+def validate_clip(path, *, min_duration=1, max_duration=20):
     probe = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration",
          "-of", "json", str(path)],
@@ -26,9 +26,10 @@ def validate_clip(path):
         capture_output=True, timeout=20, check=True,
     )
     peak = re.search(r"max_volume: ([-\w.]+) dB", volume.stderr.decode())
-    if not 1 <= duration <= 20 or not peak or float(peak[1]) <= -60:
+    if not 0 < duration or not min_duration <= duration <= max_duration or not peak or float(peak[1]) <= -60:
         raise ValueError(f"Invalid duration or silent clip: {path.name}")
     print(f"{path.name}: {duration:.2f}s, peak {peak[1]} dB", flush=True)
+    return duration
 
 
 def main():
@@ -37,17 +38,19 @@ def main():
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         raise SystemExit("Sample generation requires ffmpeg and ffprobe.")
     manifest = samples.all_samples()
-    planned_chars = sum(len(tts.comma_quantities(s["transcript"])) for s in manifest)
-    if planned_chars > 6000:
-        raise SystemExit("Sample generation exceeds the 6,000-character batch limit.")
+    for sample in manifest:
+        sample["speech_text"] = speech.to_speech(sample["transcript"])
+    planned_chars = sum(len(s["speech_text"]) for s in manifest if s["id"] != "09_noise")
     print(f"Model: {tts.SARVAM_MODEL}; {planned_chars} planned characters; no retries.",
           flush=True)
+    if planned_chars > 3000:
+        raise SystemExit("Sample generation exceeds the 3,000-character batch limit.")
     characters, generated = 0, 0
     for sample in manifest:
         sample["voice"] = tts.SPEAKERS[sample["chat_id"]]
         if sample["id"] == "09_noise":
             continue
-        text = sample["transcript"]
+        text = sample["speech_text"]
         try:
             wav = tts.sarvam_wav(
                 text, timeout=30, speaker=sample["chat_id"], retry_rate_limits=False,
@@ -58,19 +61,19 @@ def main():
         except Exception as exc:
             # Never print request headers or exceptions containing credentials.
             raise SystemExit(f"{sample['id']} failed ({type(exc).__name__}).") from None
-        characters += len(tts.comma_quantities(text))
+        characters += len(text)
         sample["model"] = tts.SARVAM_MODEL
         generated += 1
         print(f"Generated {generated}: {sample['file']}", flush=True)
+    durations = [validate_clip(samples.SAMPLES_DIR / sample["file"]) for sample in manifest]
     manifest_path = samples.SAMPLES_DIR / "manifest.json"
     lines = [json.dumps(sample, ensure_ascii=False, separators=(",", ":")) for sample in manifest]
     manifest_path.write_text("[\n  " + ",\n  ".join(lines) + "\n]\n")
-    for sample in manifest:
-        validate_clip(samples.SAMPLES_DIR / sample["file"])
     size = sum((samples.SAMPLES_DIR / sample["file"]).stat().st_size
                for sample in manifest if sample["id"] != "09_noise")
     print(f"Samples: {generated} regenerated, {size:,} bytes; "
-          f"{characters:,} Sarvam text characters; no retries.", flush=True)
+          f"{characters:,} Sarvam text characters; "
+          f"validated durations {min(durations):.2f}..{max(durations):.2f}s; no retries.", flush=True)
 
 
 if __name__ == "__main__":

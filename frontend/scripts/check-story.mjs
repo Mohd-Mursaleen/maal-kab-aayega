@@ -267,9 +267,10 @@ const expected = ['01_sharma_update', '02_sharma_yes', '03_sharma_vehicle', '04_
   assert.equal(spoken.length, 0)
   globalThis.Audio = class extends FakeAudio { play() { return Promise.reject(new Error('404')) } }
   let ended = false
-  const playback = playUrl('/hindi-fallback.mp3', { text: 'Namaste, PO ka hisaab.' }).then(() => { ended = true })
+  const playback = playUrl('/hindi-fallback.mp3', { text: 'PO 448 ka hisaab.', speech_text: 'पी ओ चार सौ अड़तालीस का हिसाब।' }).then(() => { ended = true })
   await until(() => spoken.length === 1, 'Hindi browser speech starts')
   assert.equal(spoken[0].lang, 'hi-IN')
+  assert.equal(spoken[0].text, 'पी ओ चार सौ अड़तालीस का हिसाब।')
   const beforePause = actions.length
   pauseAudio(); const progress = getAudio().progress
   await sleep(120)

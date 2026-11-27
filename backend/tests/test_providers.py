@@ -7,7 +7,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app import llm, stt, tts
+from app import handlers, llm, stt, tts
 from app.extractor import extract
 
 
@@ -19,6 +19,29 @@ def response(payload, status=200):
 
 def completion(candidate):
     return response({"choices": [{"message": {"content": json.dumps(candidate)}}]})
+
+
+def test_e2_whisper_vehicle_model_formatting_preserves_reply_parity(monkeypatch, client):
+    transcript = "MH 12, A, B, 4521, Bill Shaam ko."
+    for text in ("PO 448 ke 5000 nut kal", "haan"):
+        handlers.handle_turn("sharma", text)
+    reference = handlers.handle_turn("sharma", "MH12 AB 4521, bill shaam ko.")
+    client.post("/api/demo/reset").raise_for_status()
+    for text in ("PO 448 ke 5000 nut kal", "haan"):
+        handlers.handle_turn("sharma", text)
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "missing_info", "po_number": 448,
+        "vehicle_number": "MH 12 A B 4521", "invoice_status": "pending",
+        "invoice_note": "Bill Shaam ko", "confidence": 0.95,
+    }))
+    handlers_result = handlers.handle_turn("sharma", transcript)
+    assert handlers_result["extraction"]["confidence"] == 0.95
+    assert handlers_result["extraction"]["vehicle_number"] == "MH12 AB 4521"
+    assert handlers_result["extraction"]["invoice_note"] == "shaam ko"
+    assert [message["text"] for message in handlers_result["bot_messages"]] == [
+        message["text"] for message in reference["bot_messages"]
+    ] == ["Gaadi MH12 AB 4521 note kar li, bill shaam ko. Dhanyavaad."]
 
 
 def wav_bytes(seconds=1):
@@ -230,16 +253,29 @@ def test_llm_preserves_spoken_item_eta(monkeypatch, context):
     assert result["eta_note"] == "subah"
 
 
-@pytest.mark.parametrize("note", [
-    "not before Monday", "cannot be before Monday", "can't be before Monday",
-    "no earlier than Monday", "  CANNOT BE BEFORE MONDAY.  ", "Can’t be before Monday!",
+@pytest.mark.parametrize("transcript,note", [
+    ("Coil Monday se pehle nahi ho payega.", note) for note in [
+        "not before Monday", "cannot be before Monday", "can't be before Monday",
+        "no earlier than Monday", "  CANNOT BE BEFORE MONDAY.  ", "Can’t be before Monday!",
+    ]
+] + [
+    ("कॉइल सोमवार से पहले नहीं हो पाएगा।", note) for note in [
+        "कॉइल सोमवार से पहले नहीं हो पाएगा।",
+        "कोइल सोमवार से पहले नहीं हो पाएगा।",
+        "coyol somwaar se pehle nahi ho payega.",
+        "सोमवार से पहले नहीं हो पाएगा", "Monday se pehle nahi",
+        "CR coil not before Monday", "no earlier than सोमवार।",
+    ]
+] + [
+    ("Coyol somwaar se pehle nahi ho payega", "कोइल सोमवार से पहले नहीं हो पाएगा।"),
+    ("Coil somvar se pehle nahi ho payega.", "somwaar se pehle nahi"),
+    ("PO 451 somwaar se pehle nahi ho payega", "सोमवार से पहले नहीं हो पाएगा।"),
 ])
-def test_llm_live_gupta_delay_reply_matches_no_key_path(monkeypatch, client, note):
-    transcript = "Coil Monday se pehle nahi ho payega."
+def test_llm_live_gupta_delay_reply_matches_no_key_path(monkeypatch, client, transcript, note):
     reference = client.post("/api/chats/gupta/text", json={"text": transcript}).json()
     client.post("/api/demo/reset").raise_for_status()
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
-    # Reproduce the redundant English note from the real Whisper/Groq failure.
+    # Reproduce the redundant English/Hindi notes from real Whisper/Groq failures.
     monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
         "intent": "delay", "po_number": 451, "dispatch_date": "2026-11-30",
         "delay_date": "2026-11-30", "eta_note": note,
@@ -268,11 +304,82 @@ def test_llm_live_gupta_delay_reply_matches_no_key_path(monkeypatch, client, not
     assert coil["status"] == "delayed"
 
 
+@pytest.mark.parametrize("weekday,when", [
+    ("सोमवार", "2026-11-30"), ("मंगलवार", "2026-12-01"),
+    ("बुधवार", "2026-12-02"), ("गुरुवार", "2026-12-03"),
+    ("शुक्रवार", "2026-12-04"), ("शनिवार", "2026-11-28"),
+    ("रविवार", "2026-11-29"),
+])
+@pytest.mark.parametrize("item,punctuation", [("कोइल ", "।"), ("", "."), ("", "")])
+def test_llm_devanagari_lower_bounds_in_all_merged_notes(
+    monkeypatch, context, weekday, when, item, punctuation,
+):
+    transcript = f"कॉइल {weekday} से पहले नहीं हो पाएगा।"
+    note = f"{item}{weekday} से पहले नहीं{punctuation}"
+    update = {
+        "po_number": 451, "dispatch_date": when, "eta_note": note,
+        "items": [{"item": "CR coil", "qty": 2, "dispatch_date": when, "eta_note": note}],
+    }
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "delay", **update, "updates": [update], "confidence": 0.96,
+    }))
+    result = llm.extract_with_fallback(transcript, context("gupta"))
+    assert result["confidence"] == 0.96
+    for merged in (result, result["updates"][0]):
+        assert merged["dispatch_date"] == merged["items"][0]["dispatch_date"] == when
+        assert merged["eta_note"] is merged["items"][0]["eta_note"] is None
+
+
+@pytest.mark.parametrize("transcript,note", [
+    ("पी ओ चार सौ अड़तालीस के पाँच हजार नट कल सुबह निकलेगा।",
+     "PO 448 ke 5000 nut kal subah niklega."),
+    ("PO 448 ke 5000 nut kal subah niklega.",
+     "पी ओ चार सौ अड़तालीस के पाँच हजार नट कल सुबह निकलेगा।"),
+])
+def test_llm_whole_note_echo_uses_extractor_number_normalization(monkeypatch, context, transcript, note):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "supplier_update", "po_number": 448,
+        "dispatch_date": "2026-11-28", "eta_note": note,
+        "items": [{"item": "nut 6x6", "qty": 5000,
+                   "dispatch_date": "2026-11-28", "eta_note": note}],
+        "confidence": 0.96,
+    }))
+    result = llm.extract_with_fallback(transcript, context())
+    assert result["confidence"] == 0.96
+    assert result["eta_note"] == result["items"][0]["eta_note"] == "subah"
+
+
+@pytest.mark.parametrize("transcript", [
+    "Coil Monday se pehle nahi ho payega, maybe.",
+    "कॉइल सोमवार से पहले नहीं हो पाएगा, शायद।",
+    "Coil Monday ke baad niklega.", "कॉइल सोमवार के बाद निकलेगा।",
+    "Coil Monday se pehle nahi ho payega, Tuesday niklega.",
+    "Coil 2026-11-30 Monday se pehle nahi ho payega, 2026-12-07 bhi possible.",
+])
+def test_llm_whole_note_echo_keeps_meaningful_qualifiers(monkeypatch, context, transcript):
+    rule = extract(transcript, context("gupta"))
+    when = rule["dispatch_date"]
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": rule["intent"], "dispatch_date": when, "eta_note": transcript,
+        "items": [{"item": "CR coil", "qty": 2,
+                   "dispatch_date": when, "eta_note": transcript}],
+        "confidence": 0.96,
+    }))
+    result = llm.extract_with_fallback(transcript, context("gupta"))
+    assert result["confidence"] == 0.96
+    assert result["eta_note"] == result["items"][0]["eta_note"] == transcript
+
+
 @pytest.mark.parametrize("timing", ["subah", "shaam", "10:30 baje"])
+@pytest.mark.parametrize("prefix", ["Coil", "PO 451"])
 @pytest.mark.parametrize("note", [
     "not before Monday", "cannot be before Monday", "can't be before Monday", "no earlier than Monday",
+    "सोमवार से पहले नहीं हो पाएगा।",
 ])
-def test_llm_redundant_weekday_note_preserves_spoken_timing(monkeypatch, context, timing, note):
+def test_llm_redundant_weekday_note_preserves_spoken_timing(monkeypatch, context, timing, prefix, note):
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
         "intent": "delay", "dispatch_date": "2026-11-30", "eta_note": note,
@@ -281,7 +388,7 @@ def test_llm_redundant_weekday_note_preserves_spoken_timing(monkeypatch, context
         "confidence": 0.96,
     }))
     result = llm.extract_with_fallback(
-        f"Coil Monday se pehle nahi ho payega, {timing} niklega.", context("gupta")
+        f"{prefix} Monday se pehle nahi ho payega, {timing} niklega.", context("gupta")
     )
     assert result["confidence"] == 0.96
     assert result["dispatch_date"] == result["items"][0]["dispatch_date"] == "2026-11-30"
@@ -298,6 +405,12 @@ def test_llm_redundant_weekday_note_preserves_spoken_timing(monkeypatch, context
     "maybe cannot be before Monday", "no earlier than Monday, probably",
     "no earlier than Tuesday", "can't be before 2026-12-01",
     "cannot be before Monday, 2026-12-07", "cannot be after Monday",
+    "Monday subah", "Monday shaam", "Monday 10:30 baje", "Tuesday", "Monday ke baad",
+    "सोमवार सुबह", "सोमवार शाम", "सोमवार दस बजे", "मंगलवार", "सोमवार के बाद",
+    "सोमवार से पहले नहीं, शायद", "कोइल सोमवार से पहले नहीं हो पाएगा, शायद।",
+    "somwaar se pehle nahi, date uncertain", "somwaar ke baad",
+    "सोमवार से पहले नहीं हो पाएगा 2026-12-07।",
+    "कोइल मंगलवार से पहले नहीं हो पाएगा।",
 ])
 def test_llm_keeps_meaningful_eta_notes(monkeypatch, context, note):
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
@@ -771,7 +884,7 @@ def test_tts_edge_cache_uses_fixed_voice(monkeypatch, tmp_path):
     assert first == tts.speak_hindi("Namaste") and len(calls) == 1
     assert first == tts.speak_hindi("Namaste", timeout=0) and len(calls) == 1
     assert first.endswith(tts.cache_path("Namaste", "edge").name)
-    assert calls == [("Namaste", "hi-IN-SwaraNeural")]
+    assert calls == [("नमस्ते", "hi-IN-SwaraNeural")]
     assert len(list(tmp_path.glob("*.mp3"))) == 1
 
 

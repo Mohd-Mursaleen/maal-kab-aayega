@@ -48,7 +48,7 @@ export default function FreePlay() {
   const autoplay = useCallback((message) => {
     if (!interacted.current || !message || played.current.has(messageKey(message))) return
     played.current.add(messageKey(message))
-    playAudio({ key: messageKey(message), url: message.audio_url, text: message.text, fallback: true }, { autoplay: true })
+    playAudio({ key: messageKey(message), url: message.audio_url, text: message.text, speech_text: message.speech_text, fallback: true }, { autoplay: true })
   }, [])
 
   const refresh = useCallback(async () => {

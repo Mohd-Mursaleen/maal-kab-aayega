@@ -3,8 +3,9 @@
 import re
 from difflib import get_close_matches
 
-from .dates import resolve_date
-from .numbers import normalize_sizes, quantities, vehicle_number
+from .dates import WEEKDAYS as DATE_WEEKDAYS, resolve_date
+from .numbers import normalize_sizes, normalize_spoken, quantities, vehicle_number
+from .speech import WORD_MAP, WEEKDAYS
 
 PO_RE = re.compile(r"\bp\.?\s*o\.?\s*(\d{3,6})\b", re.I)
 ALIASES = {
@@ -26,6 +27,9 @@ ALIASES = {
 }
 
 DEVANAGARI = {
+    # Reuse the speech vocabulary so regenerated Hindi samples round-trip.
+    **{value: key for key, value in WORD_MAP.items()},
+    **{value: key for key, value in WEEKDAYS.items()},
     "हाँ": "haan", "हां": "haan", "हा": "haan", "सर": "sir",
     "सही": "sahi", "है": "hai", "ठीक": "theek", "नहीं": "nahi", "नही": "nahi",
     "का": "ka", "के": "ke", "की": "ki", "माल": "maal", "कल": "kal",
@@ -57,13 +61,22 @@ DEVANAGARI_RE = re.compile(
     )
     + r")(?![\w\u0900-\u097f])"
 )
+ROMAN_WEEKDAYS = {
+    spelling: list(WEEKDAYS)[weekday]
+    for alias, weekday in DATE_WEEKDAYS.items()
+    for spelling in (alias, alias.replace("v", "w"))
+}
 
 
 def romanize(text: str) -> str:
     """Normalize speech spellings while retaining numeric dates, sizes and times."""
-    text = text.lower().replace("।", " ").replace("॥", " ")
+    text = normalize_spoken(text).lower().replace("।", " ").replace("॥", " ")
     text = DEVANAGARI_RE.sub(
         lambda match: DEVANAGARI[" ".join(match.group().split())], text
+    )
+    text = re.sub(
+        r"\b(?:" + "|".join(ROMAN_WEEKDAYS) + r")\b",
+        lambda match: ROMAN_WEEKDAYS[match[0]], text,
     )
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
     text = re.sub(r"(?<!\d)[.:-]|[.:-](?!\d)", " ", text)
@@ -80,7 +93,7 @@ def language(text: str) -> str:
     return (
         "hinglish"
         if re.search(
-            r"\b(ka|ke|ki|hai|haan|han|nahi|nhi|aaj|kal|parso|maal|ko|kab|aayega|baje|bhej\w*|nik\w*|gaadi|bill|do|paanch|theek|subah|shaam|shamko|namaste|se|pehle|ho|payega|ab|jayega|jaayega)\b",
+            r"\b(ka|ke|ki|hai|haan|han|nahi|nhi|aaj|kal|parso|maal|ko|kab|aayega|baje|bhej\w*|nik\w*|gaadi|bill|do|paanch|theek|subah|shaam|shamko|namaste|se|pehle|ho|payega|ab|jayega|jaayega|wala)\b",
             text,
             re.I,
         )

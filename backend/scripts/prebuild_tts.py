@@ -2,7 +2,6 @@
 
 import os
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from app import db, samples, tts
 from app.main import app
+from scripts.gen_samples_sarvam import validate_clip
 
 
 PRESENTER_FLOW = [
@@ -90,26 +90,26 @@ def collect_demo_texts():
 def main():
     if not os.getenv("SARVAM_API_KEY", "").strip():
         raise SystemExit("Load SARVAM_API_KEY before prebuilding bot speech.")
-    if not shutil.which("ffmpeg"):
-        raise SystemExit("Prebuilding bundled MP3s requires ffmpeg.")
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        raise SystemExit("Prebuilding bundled MP3s requires ffmpeg and ffprobe.")
     texts = collect_demo_texts()
     planned_chars = sum(
-        len(tts.comma_quantities(text)) for text in texts
+        len(tts.speech_text(text)) for text in texts
         if not tts.cache_path(text, tts.SPEAKERS["bot"]).is_file()
     )
-    if planned_chars > 6000:
-        raise SystemExit("Bot generation exceeds the 6,000-character batch limit.")
     print(f"Model: {tts.SARVAM_MODEL}; speaker: {tts.SPEAKERS['bot']}; "
           f"{planned_chars} planned characters; no retries.", flush=True)
+    if planned_chars > 6000:
+        raise SystemExit("Bot generation exceeds the 6,000-character batch limit.")
     before = set(tts.TTS_DIR.glob("*.mp3"))
-    failed = []
+    durations = []
     characters = 0
     # Call Sarvam directly: a batch failure must stop without retries or fallback.
     with patch.dict(os.environ, {"TTS_DISABLED": "0", "EDGE_TTS_FALLBACK": "0"}):
         for index, text in enumerate(texts, 1):
             path = tts.cache_path(text, tts.SPEAKERS["bot"])
             if not path.is_file():
-                characters += len(tts.comma_quantities(text))
+                characters += len(tts.speech_text(text))
                 try:
                     wav = tts.sarvam_wav(
                         text, timeout=30, speaker="bot", retry_rate_limits=False,
@@ -120,24 +120,16 @@ def main():
                         f"TTS {index}/{len(texts)} failed ({type(exc).__name__}); "
                         f"{characters} characters attempted. Stopped without retries."
                     ) from None
-            try:
-                subprocess.run(
-                    ["ffmpeg", "-v", "error", "-nostdin", "-i", str(path),
-                     "-f", "null", "-"],
-                    capture_output=True, timeout=30, check=True,
-                )
-            except (OSError, subprocess.SubprocessError):
-                failed.append(text)
+            durations.append(validate_clip(path, min_duration=0, max_duration=180))
             print(f"TTS {index}/{len(texts)}: /media/tts/{path.name}", flush=True)
     files = list(tts.TTS_DIR.glob("*.mp3"))
     size = sum(file.stat().st_size for file in files)
     print(
         f"Cache: {len(files)} MP3s, {size:,} bytes ({size / 1_000_000:.2f} MB); "
-        f"{len(set(files) - before)} new files; {len(failed)} failures; "
-        f"{characters:,} Sarvam text characters; no retries.", flush=True
+        f"{len(set(files) - before)} new files; 0 failures; "
+        f"{characters:,} Sarvam text characters; "
+        f"validated durations {min(durations):.2f}..{max(durations):.2f}s; no retries.", flush=True
     )
-    if failed:
-        raise SystemExit("Some cached speech failed verification; no retries attempted.")
 
 
 if __name__ == "__main__":
