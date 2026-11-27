@@ -62,7 +62,7 @@ def response(status=200, payload=None):
 @pytest.mark.parametrize("suffix", [".mp3", ".wav"])
 def test_cache_hit_needs_no_key_or_network(speech, monkeypatch, key, suffix):
     monkeypatch.setenv("SARVAM_API_KEY", key)
-    path = speech / (hashlib.sha1(b"Namaste|ritu_hi_customer").hexdigest() + suffix)
+    path = speech / (hashlib.sha1(b"Namaste|ritu").hexdigest() + suffix)
     path.write_bytes(b"cached")
     calls = []
 
@@ -97,7 +97,7 @@ def test_sarvam_success_writes_mp3_atomically(speech, monkeypatch):
     monkeypatch.setattr(tts.subprocess, "run", ffmpeg)
     text = "5000 nut, gaadi MH12 AB 4521."
     result = tts.speak_hindi(text, speaker="sharma")
-    expected = hashlib.sha1((text + "|kabir_hi_conversational").encode()).hexdigest() + ".mp3"
+    expected = hashlib.sha1((text + "|kabir").encode()).hexdigest() + ".mp3"
     assert result == f"/media/tts/{expected}"
     assert (speech / expected).read_bytes() == b"encoded mp3"
     assert sorted(p.name for p in speech.iterdir()) == [expected]
@@ -110,8 +110,8 @@ def test_sarvam_success_writes_mp3_atomically(speech, monkeypatch):
     assert 0 < kwargs["timeout"] <= 6
     assert kwargs["json"] == {
         "text": "5,000 nut, gaadi MH12 AB 4521.",
-        "language_code": "hi-IN", "model": "bulbul:v4-flash",
-        "speaker": "kabir_hi_conversational", "speech_sample_rate": 24000,
+        "language_code": "hi-IN", "model": "bulbul:v3",
+        "speaker": "kabir", "speech_sample_rate": 24000,
         "output_audio_codec": "wav", "enable_preprocessing": True, "pace": 1.0,
     }
 

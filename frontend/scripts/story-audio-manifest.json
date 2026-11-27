@@ -1,0 +1,272 @@
+{
+  "source": "Isolated no-key API replay; local media measured with ffprobe; refresh after speech cache changes.",
+  "audio": [
+    {
+      "chapterIndex": 1,
+      "url": "/media/samples/01_sharma_update.mp3",
+      "text": "Sir, PO 448 ka maal kal subah niklega, 6x6 ke 5000 nut, washer parso bhejunga.",
+      "sha256": "2a6d6fd05a84c6f2a52a06acef73ea58047babeb71605989bedc82f2fe0e9825",
+      "seconds": 8.362667
+    },
+    {
+      "chapterIndex": 2,
+      "url": "/media/tts/d24199b1a0f7bf099744a29e6ae1cb9d987459c0.mp3",
+      "text": "PO 448: 5000 nut kal subah, 2000 washer parso (due 28 se late). Sahi hai?",
+      "sha256": "610e29a3105da38023c8098b5aa4db8d6e6191678f30afacae2d9d57a521768a",
+      "seconds": 7.765333
+    },
+    {
+      "chapterIndex": 3,
+      "url": "/media/samples/02_sharma_yes.mp3",
+      "text": "Haan sir, sahi hai.",
+      "sha256": "4b236ba8f5024487eb67589a28e561007111bae460d662cde6e4349a234433e9",
+      "seconds": 2.304
+    },
+    {
+      "chapterIndex": 3,
+      "url": "/media/tts/9c01294cb5feac19038eba5ca9d50311b0ab1027.mp3",
+      "text": "Theek hai, save kar diya. Gaadi number aur bill kab bhejoge?",
+      "sha256": "96c4797d5cee436f513f53d966c4b2cfc4bf6608ca346b1d03e44a2c40b58c89",
+      "seconds": 3.498667
+    },
+    {
+      "chapterIndex": 4,
+      "url": "/media/samples/03_sharma_vehicle.mp3",
+      "text": "MH12 AB 4521, bill shaam ko.",
+      "sha256": "70be0940a7f195f029b68398931635e89803b0290f6afece5d3a3d7f7d6c2672",
+      "seconds": 3.669333
+    },
+    {
+      "chapterIndex": 4,
+      "url": "/media/tts/6d3fbc4646bf054c9e2491c535ad55cdde86d936.mp3",
+      "text": "Gaadi MH12 AB 4521 note kar li, bill shaam ko. Dhanyavaad.",
+      "sha256": "0a12e624b88918b0fb79d6e98d2050bfbdbd496977aa368f6b445ee341d84448",
+      "seconds": 4.864
+    },
+    {
+      "chapterIndex": 5,
+      "url": "/media/samples/04_store_today.mp3",
+      "text": "Aaj kaunsa maal aana hai?",
+      "sha256": "f41fbdd6c082334c419093f0d5ce8a3f2f99517a1db596b113d206e3a50d18a9",
+      "seconds": 2.218667
+    },
+    {
+      "chapterIndex": 5,
+      "url": "/media/tts/5cccec5de13043e02dbcaad1b3b6d900aae33a9c.mp3",
+      "text": "Teen order. Gupta Steel ke 2 ton coil aaj. Sharma Fasteners ke 5000 nut kal subah, gaadi MH12 AB 4521. Sharma Fasteners ke 2000 washer late, parso, gaadi MH12 AB 4521. Patel Packaging ke 800 carton parso.",
+      "sha256": "467703b79d2eb9fd03363a92b7c9c2e3647c6dbac88689eeb9e5374060ec1513",
+      "seconds": 18.261333
+    },
+    {
+      "chapterIndex": 6,
+      "url": "/media/samples/05_gupta_delay.mp3",
+      "text": "Coil Monday se pehle nahi ho payega.",
+      "sha256": "e01df9a5eb247f4fc9b32262e2e8820138a499772ce010e4d26e204f83f4b820",
+      "seconds": 2.474667
+    },
+    {
+      "chapterIndex": 6,
+      "url": "/media/tts/29713366692e8537a67e33516e6298f1d970eaba.mp3",
+      "text": "PO 451: 2 ton coil Monday ko (due 27 se late). Sahi hai?",
+      "sha256": "95427699ccaa8929f5e971169209ffa066765c69eede1d59554420779425073c",
+      "seconds": 6.144
+    },
+    {
+      "chapterIndex": 6,
+      "url": "/media/samples/05b_gupta_yes.mp3",
+      "text": "Haan ji, Monday ko pakka.",
+      "sha256": "d3ceca808fc14479527fd643beb96ed08187ce6d62f988cb6c147bee5094866a",
+      "seconds": 2.048
+    },
+    {
+      "chapterIndex": 6,
+      "url": "/media/tts/9c01294cb5feac19038eba5ca9d50311b0ab1027.mp3",
+      "text": "Theek hai, save kar diya. Gaadi number aur bill kab bhejoge?",
+      "sha256": "96c4797d5cee436f513f53d966c4b2cfc4bf6608ca346b1d03e44a2c40b58c89",
+      "seconds": 3.498667
+    },
+    {
+      "chapterIndex": 6,
+      "url": "/media/tts/b79ab45f99ca1caea4f261b89e840c32cbfaa8e8.mp3",
+      "text": "Gupta Steel ka coil teen din late hai, Monday ko line 2 ruk sakti hai. Supplier ko call karun?",
+      "sha256": "ef9f8c0ae5daf947234f56f76c95a25d4190c12ad0fa22edf1fc18461f144b8a",
+      "seconds": 5.632
+    },
+    {
+      "chapterIndex": 7,
+      "url": "/media/samples/04d_store_received.mp3",
+      "text": "PO 448 ka maal aa gaya, 4800 nut.",
+      "sha256": "703198aeabbc910023d6d0b4789881365ac840ab2e2b6d87f7f54c4958990f07",
+      "seconds": 4.266667
+    },
+    {
+      "chapterIndex": 7,
+      "url": "/media/tts/b9ac2c892ddb48a281db9a6efd2be3a964cf6a31.mp3",
+      "text": "PO 448 ke 4800 nut receive. 200 nut short hai, Sharma ko bata doon?",
+      "sha256": "33cb4171ba8077e9d977f3e9d09f9d15d5f8aebb5c0400a3436ee702d14e7440",
+      "seconds": 7.936
+    }
+  ],
+  "requests": [
+    {
+      "chapterIndex": -1,
+      "path": "/api/samples",
+      "ms": 19.328332999999986
+    },
+    {
+      "chapterIndex": -1,
+      "path": "/api/health",
+      "ms": 26.39387500000001
+    },
+    {
+      "chapterIndex": -1,
+      "path": "/api/demo/reset",
+      "ms": 52.274249999999995
+    },
+    {
+      "chapterIndex": 1,
+      "path": "/api/chats/sharma/voice",
+      "ms": 9.14137500000001
+    },
+    {
+      "chapterIndex": 1,
+      "path": "/api/state",
+      "ms": 1.8807499999999777
+    },
+    {
+      "chapterIndex": 2,
+      "path": "/api/state",
+      "ms": 1.8222499999999968
+    },
+    {
+      "chapterIndex": 3,
+      "path": "/api/chats/sharma/voice",
+      "ms": 6.449457999999993
+    },
+    {
+      "chapterIndex": 3,
+      "path": "/api/state",
+      "ms": 1.8047500000000127
+    },
+    {
+      "chapterIndex": 3,
+      "path": "/api/state",
+      "ms": 1.5933750000000089
+    },
+    {
+      "chapterIndex": 3,
+      "path": "/api/state",
+      "ms": 1.6267080000000078
+    },
+    {
+      "chapterIndex": 4,
+      "path": "/api/state",
+      "ms": 1.557582999999994
+    },
+    {
+      "chapterIndex": 4,
+      "path": "/api/chats/sharma/voice",
+      "ms": 4.142708999999996
+    },
+    {
+      "chapterIndex": 4,
+      "path": "/api/state",
+      "ms": 1.5529999999999973
+    },
+    {
+      "chapterIndex": 4,
+      "path": "/api/state",
+      "ms": 1.3987500000000068
+    },
+    {
+      "chapterIndex": 4,
+      "path": "/api/state",
+      "ms": 1.3407919999999933
+    },
+    {
+      "chapterIndex": 5,
+      "path": "/api/state",
+      "ms": 1.4827080000000024
+    },
+    {
+      "chapterIndex": 5,
+      "path": "/api/chats/store/voice",
+      "ms": 4.39345800000001
+    },
+    {
+      "chapterIndex": 5,
+      "path": "/api/state",
+      "ms": 1.5677499999999895
+    },
+    {
+      "chapterIndex": 5,
+      "path": "/api/state",
+      "ms": 1.2642079999999964
+    },
+    {
+      "chapterIndex": 6,
+      "path": "/api/chats/gupta/voice",
+      "ms": 3.6326249999999902
+    },
+    {
+      "chapterIndex": 6,
+      "path": "/api/state",
+      "ms": 1.35691700000001
+    },
+    {
+      "chapterIndex": 6,
+      "path": "/api/state",
+      "ms": 1.2262079999999855
+    },
+    {
+      "chapterIndex": 6,
+      "path": "/api/chats/gupta/voice",
+      "ms": 4.039291000000048
+    },
+    {
+      "chapterIndex": 6,
+      "path": "/api/state",
+      "ms": 1.172999999999945
+    },
+    {
+      "chapterIndex": 6,
+      "path": "/api/state",
+      "ms": 1.230374999999981
+    },
+    {
+      "chapterIndex": 6,
+      "path": "/api/chats/manager/messages",
+      "ms": 1.061999999999955
+    },
+    {
+      "chapterIndex": 7,
+      "path": "/api/state",
+      "ms": 1.2267500000000382
+    },
+    {
+      "chapterIndex": 7,
+      "path": "/api/chats/store/voice",
+      "ms": 3.955250000000035
+    },
+    {
+      "chapterIndex": 7,
+      "path": "/api/state",
+      "ms": 1.1727920000000154
+    },
+    {
+      "chapterIndex": 7,
+      "path": "/api/state",
+      "ms": 1.1723329999999805
+    },
+    {
+      "chapterIndex": 7,
+      "path": "/api/state",
+      "ms": 1.0971250000000055
+    },
+    {
+      "chapterIndex": 8,
+      "path": "/api/state",
+      "ms": 1.1200830000000224
+    }
+  ]
+}

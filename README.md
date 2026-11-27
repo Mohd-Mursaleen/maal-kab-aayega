@@ -2,6 +2,8 @@
 
 Factory PO tracking from Hindi and Hinglish WhatsApp voice notes. Built for the Wispr x Scaler hackathon (theme: India runs on voice).
 
+Open `/` for the self-playing story: start once, then watch real sample requests become read-backs, confirmed PO updates, manager alerts and a short receipt. Open `/play` for one-phone free play with a chat switcher and a collapsible PO board.
+
 ## The problem
 
 Factories chase purchase orders on WhatsApp.\
@@ -16,13 +18,29 @@ The factory should be able to speak a question, too. Asking “Sharma ka maal ka
 
 ## What the demo does
 
-The app shows a supplier phone, a factory phone and a PO board. Both phones start on their chat lists. Open a chat, choose Samples, and send the clips below. On smaller screens, use the Supplier, Factory and PO board tabs.
+At `/`, click **Start demo**. Auto starts **ON**. The nine chapters show the messy purchase WhatsApp inbox, a supplier update, the bot's read-back, confirmation, vehicle and bill details, the store keeper's question, a confirmed delay and manager alert, the morning summary and short receipt, then all five POs. The closing board holds for five seconds before playback ends.
+
+Every scripted supplier or store message goes to the real voice API using its bundled sample; bot text, audio, alerts and board state come from the API. Decorative inbox messages and photos set the scene. The store answer keeps the backend's “Teen order” wording and shows its four item lines across three POs, with actual arrival dates.
+
+### Story controls and UI
+
+The fixed 1600×900 presentation has a left narration rail with English and Hinglish chapter captions, extracted detail chips and live rolling subtitles. The right area shows one or two enlarged phones, or a phone and the PO board. The final board shows all five POs. Phone timestamps use the scene's 10:42; `/play` keeps actual message times.
+
+- **Pause / Resume** stops and continues both audio and story waits. **Space** pauses/resumes while Auto is on; with Auto off, Space advances.
+- **← / →** go back/next, **A** toggles Auto, and **R** restarts. Shortcuts work after clicking controls; typing fields and the live mic dialog keep their own keys.
+- Next finishes accepted API writes before advancing; Back shows a saved chapter without resending a turn. Restart waits for pending writes, then resets the demo.
+- **Speak it yourself** needs a configured Groq key, browser microphone permission and localhost or HTTPS. It is available on input chapters. Opening it pauses immediately, before recording or the automatic sample send. Hold to record, release to send; closing cancels an unfinished recording. A live submission uses the same API and leaves Auto off so the presenter reviews the reply before continuing. Without a key, use the bundled samples.
+- Live subtitles show a rolling window of up to twelve words with the current word highlighted. Real audio plays first. If a clip fails, an installed `hi-IN` browser voice reads it; transcript timing is used when no Hindi voice is available. Browser voices and autoplay vary by device.
+
+### Manual demo at `/play`
+
+Free play has **one phone**. Tap the back arrow in its chat header to return to the chat list, then choose Sharma Fasteners, Gupta Steel, Maal Kab Aayega (the store keeper's chat) or Purchase Manager. Open **Samples** in a chat to send a clip; use **PO board** to open the board drawer. Reset demo, Simulate tomorrow, sample playback, microphone recording and the keyboard text fallback remain available here.
 
 Press Reset demo first. These are the actual replies from the no-key flow, starting on November 27, 2026. Send the clips in this order. The board changes after confirmation; a later conflicting date updates an already confirmed dispatch directly.
 
 ### 1. Hear a supplier update
 
-Open Sharma Fasteners on the supplier phone. Send Supplier update (`01_sharma_update`). The bot reads back the quantities and dates before saving anything.
+In `/play`, open Sharma Fasteners. Send Supplier update (`01_sharma_update`). The bot reads back the quantities and dates before saving anything.
 
 > PO 448: 5000 nut kal subah, 2000 washer parso (due 28 se late). Sahi hai?
 
@@ -32,7 +50,7 @@ In the same chat, send Confirm (haan) (`02_sharma_yes`).
 
 > Theek hai, save kar diya. Gaadi number aur bill kab bhejoge?
 
-The Purchase Manager chat on the factory phone also gets this alert:
+The Purchase Manager chat also gets this alert:
 
 > Sharma Fasteners ka washer ek din late hai. Supplier ko call karun?
 
@@ -44,7 +62,7 @@ In Sharma Fasteners, send Vehicle + bill (`03_sharma_vehicle`). Both PO lines no
 
 ### 4. Ask the store keeper's questions
 
-Open Maal Kab Aayega on the factory phone. Send Aaj kaunsa maal? (`04_store_today`). This answer includes overdue goods and arrivals through the day after tomorrow.
+Switch to Maal Kab Aayega (Store keeper). Send Aaj kaunsa maal? (`04_store_today`). This answer includes overdue goods and arrivals through the day after tomorrow.
 
 > Teen order. Gupta Steel ke 2 ton coil aaj. Sharma Fasteners ke 5000 nut kal subah, gaadi MH12 AB 4521. Sharma Fasteners ke 2000 washer late, parso, gaadi MH12 AB 4521. Patel Packaging ke 800 carton parso.
 
@@ -58,7 +76,7 @@ Send Bill pending? (`04c_store_bill`).
 
 ### 5. Confirm a supplier delay
 
-Open Gupta Steel on the supplier phone. Send Coil delay (`05_gupta_delay`).
+Switch to Gupta Steel. Send Coil delay (`05_gupta_delay`).
 
 > PO 451: 2 ton coil Monday ko (due 27 se late). Sahi hai?
 
@@ -72,7 +90,7 @@ The Purchase Manager gets this alert. November 30 is three calendar days after N
 
 ### 6. Record a short receipt
 
-In Maal Kab Aayega on the factory phone, send Maal aa gaya (`04d_store_received`). The board shows 4,800 received and a red “200 short” chip.
+In Maal Kab Aayega (Store keeper), send Maal aa gaya (`04d_store_received`). The board shows 4,800 received and a red “200 short” chip.
 
 > PO 448 ke 4800 nut receive. 200 nut short hai, Sharma ko bata doon?
 
@@ -107,7 +125,7 @@ From the repository root:
 docker compose up
 ```
 
-Open http://localhost:3000. No `.env` or API key is needed. The top badge reads exactly `demo mode (no API key)`. Bundled sample transcripts make the walkthrough repeatable, and bundled Hindi bot MP3s make the common replies immediate.
+Open http://localhost:3000 for the story and click **Start demo** (Auto ON), or http://localhost:3000/play for manual one-phone free play. No `.env` or API key is needed. The mode badge reads exactly `demo mode (no API key)`. Bundled sample transcripts make the walkthrough repeatable, and bundled Hindi bot MP3s play the common replies.
 
 For live microphone transcription, copy `.env.example` to `.env`, replace the placeholder with your Groq key, then start Compose again. The badge reads `live: Whisper + LLM` when a key is present. Sample clips still use their saved transcripts; their extraction uses the live LLM when a key is configured.
 
@@ -147,7 +165,7 @@ set +a
 
 Browser autoplay rules can require a tap. Hindi browser speech depends on the voices installed on the device. Replies remain readable if audio is unavailable.
 
-Hindi voice is Sarvam Bulbul v4-flash, with persona voices per character: Ritu for every bot reply and manager alert, Kabir for Sharma, Mahesh for Gupta, Anand for Patel and Tarun for the store keeper. All demo speech clips are pre-generated and included in the repository; the unclear-audio sample remains a noise clip. Bundled replies work without a key or a speech service. Live microphone replies reuse a bundled clip when the text matches; other replies use Sarvam when its key is set, then edge-tts, then the browser voice. Sarvam is a hosted API with free credits: credit exhaustion, pricing changes, rate limits and outages can affect live synthesis.
+Hindi voice is Sarvam Bulbul v3, with named voices per character: `ritu` for every bot reply and manager alert, `kabir` for Sharma, `amit` for Gupta, `rohan` for Patel and `aditya` for the store keeper. These character-fit choices are provisional and have not been assessed by listening. All demo speech clips are pre-generated and included in the repository; the unclear-audio sample remains a noise clip. Bundled replies work without a key or a speech service. Live microphone replies reuse a bundled clip when the text matches; other replies use Sarvam when its key is set, then edge-tts, then the browser voice. Sarvam is a hosted API with free credits: credit exhaustion, pricing changes, rate limits and outages can affect live synthesis.
 
 ## Architecture
 
@@ -159,7 +177,7 @@ Browser WhatsApp-style UI
                 always rule-based without a key
   -> PO state machine: SQLite
   -> Reply text
-  -> TTS: bundled Sarvam Bulbul v4-flash MP3 cache
+  -> TTS: bundled Sarvam Bulbul v3 MP3 cache
           Sarvam for new text when configured, then edge-tts hi-IN-SwaraNeural
   -> Browser playback, with speechSynthesis fallback
 ```
@@ -191,7 +209,7 @@ These are all the variables in `.env.example`. None is required for the bundled 
 | `GROQ_API_KEY` | Empty | Enables live microphone transcription and LLM extraction. Replace the example placeholder with a real key. | Optional; required for live mode. |
 | `GROQ_LLM_MODEL` | `openai/gpt-oss-120b` | Groq JSON extraction model; requests have an eight-second timeout. | Optional. |
 | `GROQ_STT_MODEL` | `whisper-large-v3` | Groq speech-to-text model; requests have a 60-second timeout. | Optional. |
-| `SARVAM_API_KEY` | Empty | Enables Sarvam Bulbul v4-flash for uncached Hindi replies. Bundled demo clips need no key. | Optional; Compose forwards it. |
+| `SARVAM_API_KEY` | Empty | Enables Sarvam Bulbul v3 for uncached Hindi replies. Bundled demo clips need no key. | Optional; Compose forwards it. |
 | `EDGE_TTS_FALLBACK` | `1` | Set to `0` to disable the optional edge-tts fallback (`hi-IN-SwaraNeural`). Bundled clips and configured Sarvam remain available. | Optional native override. |
 | `TTS_DISABLED` | `0` | Set to `1` to skip backend TTS, including cache lookup. Browser speech fallback remains available. Tests set this to `1`. | Optional. |
 | `DEMO_TODAY` | `2026-11-27` | Business date on initial seed and reset. Simulate tomorrow advances the stored date. | Optional; Compose forwards it. |
@@ -204,13 +222,26 @@ These are all the variables in `.env.example`. None is required for the bundled 
 | --- | --- | --- |
 | Groq Whisper | Live Hindi and Hinglish transcription. | A free tier is available with request and audio limits. Service outages and rate limits can fail live transcription; the API returns an error and sample clips remain available. See [Groq's limits](https://console.groq.com/docs/rate-limits). |
 | Groq LLM | Live structured PO extraction. | The listed free-tier limit for `openai/gpt-oss-120b` is 8,000 tokens per minute. Bursts can exceed it. Rate limits, invalid output and request failures fall back to local rules. Limits can change; check [Groq's current table](https://console.groq.com/docs/rate-limits). |
-| Sarvam Bulbul v4-flash | Hindi bot speech and persona voices in bundled samples. | Hosted API with free credits; future cost and availability are not guaranteed. Bundled clips need no API; live failures fall back to edge-tts, then browser speech. |
+| Sarvam Bulbul v3 | Hindi bot speech and named voices in bundled samples. | Hosted API with free credits; future cost and availability are not guaranteed. Bundled clips need no API; live failures fall back to edge-tts, then browser speech. |
 | edge-tts | Hindi bot speech through a free Microsoft endpoint. | This is an unofficial client, so the endpoint could change or stop working. Prebuilt replies need no endpoint; other failures fall back to browser speech. |
 | SQLite | Local PO and conversation state. | One database and short serialized transactions suit this demo. There is no multi-instance coordination or production backup setup. Docker keeps the database in a named volume. |
 | React | Phone UI and PO board. | Needs a modern browser. Microphone APIs, codecs, autoplay and installed Hindi voices vary by browser. Samples and visible transcripts keep the walkthrough usable. |
 | FastAPI | HTTP API and static files. | Runs as one uvicorn service here. There is no authentication or production deployment hardening. |
 
 ## Tests
+
+Frontend story checks:
+
+```sh
+cd frontend
+npm run build
+node scripts/check-story.mjs
+node scripts/check-story-api.mjs
+```
+
+The API check requires an isolated app on port **3012** with its own temporary `DB_PATH`, no provider keys, `TTS_DISABLED=0` and `EDGE_TTS_FALLBACK=0`; it resets that database. It refuses port 3000. It verifies seven real voice turns, all five POs, the manager alert, 200 short, all four arrival lines, audio URLs and both SPA routes. Do not point it at a presenter's session.
+
+The local runner checks cover next/back, pause/resume, restart ordering, focused-button keyboard shortcuts, live overrides, Hindi browser speech fallback and rolling subtitles. Its timing audit verifies the audio manifest against local file hashes and `ffprobe` durations, then adds all scripted/implicit waits, the final five-second hold, measured isolated API time and a scheduling allowance. Refresh the manifest with `node scripts/check-story-api.mjs --write-timing` after bundled audio changes. This is a deterministic estimate, not browser wall-clock evidence: confirm the full hands-free run is at most 165 seconds and review settled chapters at 1440×900 and 1920×1080 in Chromium.
 
 The backend suite covers PO selection, supplier ETA wording, pending bills across simulated dates, the shared TTS timeout and Sarvam synthesis, caching and fallbacks. Tests isolate SQLite, remove API keys and keep `TTS_DISABLED=1` except for mocked provider checks.
 
@@ -247,7 +278,7 @@ backend/.venv/bin/python backend/scripts/gen_samples_sarvam.py
 backend/.venv/bin/python backend/scripts/prebuild_tts.py
 ```
 
-The sample script overwrites the 16 speech samples with their character personas, keeps `09_noise` unchanged, updates the manifest's voice IDs and checks that all 17 clips are audible and between 1 and 20 seconds. The bot script ignores any Groq key, uses a temporary database, captures the full manifest flow, the six-step presenter flow, corrections, PO selection, seeded introductions, pinned summaries and system texts, then synthesizes each distinct text with the bot persona and a 30-second timeout. Both scripts require Sarvam and ffmpeg; they do not substitute edge speech. Bot prebuilding needs network access only for missing cache entries and reuses existing MP3s.
+The sample script overwrites the 16 speech samples with their named Bulbul v3 voices, keeps `09_noise` unchanged, updates the manifest's voice shortnames and checks that all 17 clips have non-silent signal levels and are between 1 and 20 seconds. Speech shorter than one second is padded without changing its transcript. The bot script ignores any Groq key, uses a temporary database, captures the full manifest flow, the six-step presenter flow, corrections, PO selection, seeded introductions, pinned summaries and system texts, then synthesizes each distinct text with `ritu` and a 30-second timeout. Both scripts require Sarvam and ffmpeg; batch generation stops on the first synthesis error without retries. Bot prebuilding needs network access only for missing cache entries, reuses existing MP3s and verifies decoding before reporting success.
 
 ## What is not built
 

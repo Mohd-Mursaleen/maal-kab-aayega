@@ -15,6 +15,7 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  health: () => request('/health'),
   state: () => request('/state'),
   samples: () => request('/samples'),
   messages: (chatId) => request(`/chats/${encodeURIComponent(chatId)}/messages`),

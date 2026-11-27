@@ -1,133 +1,162 @@
 import { useSyncExternalStore } from 'react'
 
-let snapshot = { key: null, playing: false, progress: 0, duration: 0, missing: [], error: '' }
+// Exactly one owner for real clips, browser Hindi speech, or transcript timing.
+let snapshot = { key: null, text: '', playing: false, progress: 0, duration: 0, missing: [], error: '' }
 const listeners = new Set()
-let player = null
-let utterance = null
-let speechTimer = null
-let generation = 0
+let player, ticker, resolvePlayback, utterance, synthesis, audioContext
+let mode = '', elapsed = 0, lastTick = 0, stalled = 0, previousTime = 0, generation = 0
+const update = (patch) => { snapshot = { ...snapshot, ...patch }; listeners.forEach((fn) => fn()) }
+const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn) }
+export const useAudio = () => useSyncExternalStore(subscribe, () => snapshot)
+export const getAudio = () => snapshot
+const estimatedDuration = () => Math.max(.8, snapshot.text.length * .055)
 
-function update(patch) {
-  snapshot = { ...snapshot, ...patch }
-  listeners.forEach((listener) => listener())
+function releaseMedia() {
+  if (!player) return
+  player.onended = player.onerror = player.ontimeupdate = player.onloadedmetadata = player.onplaying = null
+  player.pause()
+  player.removeAttribute('src')
+  player.load()
+  player = null
 }
-
-function cleanup() {
-  if (player) {
-    player.onended = player.onerror = player.ontimeupdate = player.onloadedmetadata = null
-    player.pause()
-    player.removeAttribute('src')
-    player.load()
-    player = null
+function release() {
+  generation++
+  clearInterval(ticker)
+  releaseMedia()
+  if (utterance) {
+    utterance.onend = utterance.onerror = utterance.onboundary = null
+    synthesis?.cancel()
   }
-  if (utterance) window.speechSynthesis?.cancel()
-  utterance = null
-  clearInterval(speechTimer)
+  utterance = synthesis = null
+  mode = ''
 }
-
+function finish(error = '') {
+  release()
+  update({ playing: false, progress: 1, ...(error ? { error } : {}) })
+  const resolve = resolvePlayback
+  resolvePlayback = null
+  resolve?.()
+}
 export function stopAudio(clearMissing = false) {
-  generation += 1
-  cleanup()
-  update({ key: null, playing: false, progress: 0, error: '', ...(clearMissing ? { missing: [] } : {}) })
+  release()
+  const resolve = resolvePlayback
+  resolvePlayback = null
+  update({ key: null, text: '', playing: false, progress: 0, error: '', ...(clearMissing ? { missing: [] } : {}) })
+  resolve?.()
 }
-
-function speak(text, token) {
-  if (!('speechSynthesis' in window) || !text) {
-    update({ playing: false, error: 'Audio available nahi hai. Transcript neeche hai.' })
-    return
-  }
-  utterance = new SpeechSynthesisUtterance(text)
-  utterance.lang = 'hi-IN'
-  const voice = window.speechSynthesis.getVoices().find((item) => item.lang.toLowerCase() === 'hi-in')
-  if (voice) utterance.voice = voice
-  utterance.rate = 0.95
-  const duration = Math.max(2, text.split(/\s+/).length / 2.5)
-  update({ duration, playing: true })
-  utterance.onstart = () => {
-    if (generation !== token) return
-    let elapsed = 0
-    let previous = Date.now()
-    speechTimer = setInterval(() => {
-      const now = Date.now()
-      if (snapshot.playing) elapsed += now - previous
-      previous = now
-      if (generation === token) update({ progress: Math.min(0.96, elapsed / (duration * 1000)) })
-    }, 100)
-  }
-  utterance.onend = () => {
-    if (generation !== token) return
-    clearInterval(speechTimer)
-    utterance = null
-    update({ playing: false, progress: 1 })
-  }
-  utterance.onerror = (event) => {
-    if (generation !== token) return
-    clearInterval(speechTimer)
-    utterance = null
-    update({ playing: false, error: event.error === 'not-allowed' ? '' : 'Voice unavailable. Transcript neeche hai.' })
-  }
-  window.speechSynthesis.speak(utterance)
+export function pauseAudio() {
+  update({ playing: false })
+  player?.pause()
+  if (utterance) synthesis?.pause()
 }
-
-export function playAudio({ key, url, text, fallback = false }, { autoplay = false } = {}) {
-  if (snapshot.key === key && !autoplay && snapshot.progress < 1) {
-    if (snapshot.playing) {
-      if (player) player.pause()
-      if (utterance) window.speechSynthesis.pause()
-      update({ playing: false })
-      return
-    }
-    if (player) {
-      const token = generation
-      update({ playing: true })
-      player.play().catch(() => { if (token === generation) update({ playing: false }) })
-      return
-    }
-    if (utterance && !snapshot.error) {
-      window.speechSynthesis.resume()
-      update({ playing: true })
-      return
-    }
+export function resumeAudio() {
+  if (!snapshot.key || snapshot.progress >= 1) return
+  lastTick = performance.now()
+  update({ playing: true })
+  if (utterance) synthesis?.resume()
+  if (mode === 'voices' && snapshot.text && hindiVoice()) speak()
+  if (player) {
+    const audio = player
+    audio.play().then(() => { if (player === audio && !snapshot.playing) audio.pause() }).catch(() => { if (player === audio) startFallback() })
   }
-  stopAudio()
+}
+function hindiVoice() {
+  return synthesis?.getVoices().find((voice) => /^hi[-_]IN$/i.test(voice.lang))
+}
+function speak() {
+  if (!snapshot.playing) return
+  const voice = hindiVoice()
+  if (!voice) { mode = 'voices'; elapsed = 0; return }
+  mode = 'speech'
+  elapsed = 0
   const token = generation
-  update({ key, playing: true, progress: 0, duration: Math.max(2, (text || '').split(/\s+/).length / 2.5) })
-  if (!url || snapshot.missing.includes(url)) {
-    if (fallback) speak(text, token)
-    else update({ playing: false })
-    return
+  utterance = new window.SpeechSynthesisUtterance(snapshot.text)
+  utterance.voice = voice
+  utterance.lang = 'hi-IN'
+  utterance.onend = () => { if (token === generation) finish() }
+  utterance.onerror = () => { if (token === generation) finish('Browser Hindi speech unavailable') }
+  utterance.onboundary = (event) => {
+    if (token === generation && snapshot.playing && Number.isFinite(event.charIndex)) update({ progress: Math.min(.99, event.charIndex / Math.max(1, snapshot.text.length)) })
   }
-  const audio = new Audio(url)
-  player = audio
-  let failed = false
-  const missing = () => {
-    if (token !== generation || failed) return
-    failed = true
-    update({ missing: [...new Set([...snapshot.missing, url])], playing: false })
-    cleanup()
-    if (fallback) speak(text, token)
-  }
-  audio.onloadedmetadata = () => {
-    if (token === generation && Number.isFinite(audio.duration)) update({ duration: audio.duration })
-  }
-  audio.ontimeupdate = () => {
-    if (token === generation && Number.isFinite(audio.duration) && audio.duration > 0) {
-      update({ progress: audio.currentTime / audio.duration, duration: audio.duration })
+  update({ error: 'Using browser Hindi speech' })
+  try { synthesis.resume(); synthesis.speak(utterance) } catch { finish('Browser Hindi speech unavailable') }
+}
+function startFallback() {
+  if (mode !== 'media') return
+  releaseMedia() // Never synthesize over an active clip, including a stalled stream.
+  synthesis = typeof window !== 'undefined' ? window.speechSynthesis : null
+  mode = 'voices'
+  elapsed = 0
+  lastTick = performance.now()
+  update({ duration: estimatedDuration(), progress: 0 })
+  if (snapshot.text && synthesis && window.SpeechSynthesisUtterance && hindiVoice()) speak()
+}
+function tick() {
+  const now = performance.now()
+  const delta = now - lastTick
+  lastTick = now
+  if (!snapshot.playing) return
+  elapsed += delta
+  if (mode === 'media') {
+    if (player?.currentTime > previousTime) { stalled = 0; previousTime = player.currentTime }
+    else stalled += delta
+    if (stalled >= 8000) {
+      if (player?.src) update({ missing: [...new Set([...snapshot.missing, player.src])] })
+      startFallback()
     }
+  } else if (mode === 'voices') {
+    // Chromium may populate voices asynchronously. Give it a bounded opportunity.
+    if (snapshot.text && synthesis && window.SpeechSynthesisUtterance && hindiVoice()) speak()
+    else if (elapsed >= 350) { mode = 'timer'; elapsed = 0; update({ error: 'Hindi voice unavailable · following transcript' }) }
+  } else if (mode === 'timer') {
+    update({ progress: Math.min(1, elapsed / (snapshot.duration * 1000)) })
+    if (elapsed >= snapshot.duration * 1000) finish()
+  } else if (mode === 'speech') {
+    update({ progress: Math.max(snapshot.progress, Math.min(.99, elapsed / (snapshot.duration * 1000))) })
+    // Some engines never fire onend/onerror. Count active time, so pause is safe.
+    if (elapsed > (snapshot.duration * 2 + 8) * 1000) finish('Browser Hindi speech timed out')
   }
-  audio.onended = () => {
-    if (token === generation) update({ playing: false, progress: 1 })
-  }
-  audio.onerror = missing
-  audio.play().catch((error) => {
-    if (token !== generation) return
-    if (error.name === 'NotAllowedError' || error.name === 'AbortError') update({ playing: false })
-    else missing()
+}
+export function playUrl(url, { key = url || 'speech', text = '' } = {}) {
+  stopAudio()
+  update({ key, text, playing: true, duration: Math.max(1, text.length * .055), progress: 0 })
+  mode = 'media'; elapsed = stalled = previousTime = 0; lastTick = performance.now()
+  return new Promise((resolve) => {
+    resolvePlayback = resolve
+    ticker = setInterval(tick, 50)
+    if (!url || snapshot.missing.includes(url)) { startFallback(); return }
+    let audio
+    try { audio = new Audio(url) } catch { startFallback(); return }
+    player = audio
+    const failed = () => {
+      if (player !== audio) return
+      update({ missing: [...new Set([...snapshot.missing, url])] })
+      startFallback()
+    }
+    audio.onloadedmetadata = () => { if (Number.isFinite(audio.duration)) update({ duration: audio.duration }) }
+    audio.ontimeupdate = () => {
+      if (player === audio && snapshot.playing && Number.isFinite(audio.duration) && audio.duration > 0) update({ progress: Math.min(1, audio.currentTime / audio.duration) })
+    }
+    audio.onended = () => { if (player === audio) finish() }
+    audio.onerror = failed
+    audio.play().then(() => { if (player === audio && !snapshot.playing) audio.pause() }).catch(failed)
   })
 }
-
-const subscribe = (listener) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+export function playAudio({ key, url, text }, { autoplay = false } = {}) {
+  if (!autoplay && snapshot.key === key && snapshot.progress < 1) {
+    if (snapshot.playing) pauseAudio(); else resumeAudio()
+    return
+  }
+  return playUrl(url, { key, text })
 }
-export const useAudio = () => useSyncExternalStore(subscribe, () => snapshot)
+export function unlockAudio() {
+  const AudioContext = window.AudioContext || window.webkitAudioContext
+  if (AudioContext) {
+    audioContext ||= new AudioContext()
+    audioContext.resume().catch(() => {})
+    const source = audioContext.createBufferSource()
+    source.buffer = audioContext.createBuffer(1, 1, 22050)
+    source.connect(audioContext.destination)
+    source.start()
+  }
+}

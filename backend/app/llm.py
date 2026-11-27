@@ -4,11 +4,13 @@ import json
 import logging
 import math
 import os
+import re
 from datetime import date
 
 import httpx
 
-from .extractor import extract
+from .dates import resolve_date
+from .extractor import PO_RE, extract, romanize
 
 log = logging.getLogger(__name__)
 INTENTS = {
@@ -87,11 +89,79 @@ def _validate(candidate: dict, rule: dict, context: dict) -> dict:
     }:
         return rule
 
-    def merge_update(base, update):
+    def merge_eta_note(base, update):
+        note = update.get("eta_note")
+        when = update.get("dispatch_date")
+        if when != base.get("dispatch_date"):
+            return note
+        if when and isinstance(note, str):
+            weekday = date.fromisoformat(when).strftime("%A").lower()
+            # Only a whole-note translation of the same spoken lower bound is
+            # redundant. Keep extra timing, uncertainty and other negation.
+            if re.fullmatch(
+                r"(?:not\s+before|cannot\s+be\s+before|can['’]t\s+be\s+before|no\s+earlier\s+than)\s+"
+                rf"{weekday}[.!]?",
+                note.strip(),
+                re.IGNORECASE,
+            ) and re.search(
+                rf"\b{weekday} se pehle nahi\b", romanize(rule["raw"])
+            ):
+                note = None
+        return note or base.get("eta_note")
+
+    source = romanize(rule["raw"])
+    po_matches = list(PO_RE.finditer(source))
+
+    def po_source(number):
+        if not po_matches:
+            return source
+        return " ".join(
+            source[
+                match.start():po_matches[i + 1].start()
+                if i + 1 < len(po_matches) else len(source)
+            ]
+            for i, match in enumerate(po_matches) if int(match.group(1)) == number
+        )
+
+    def merge_update(base, update, source):
+        # Use the same dispatch boundary as the extractor: invoice/vehicle
+        # timing is not evidence for a dispatch date, including on added items.
+        dispatch_source = re.split(r"\b(?:bill|invoice|gaadi|vehicle)\b", source)[0]
+        spoken_date = resolve_date(dispatch_source, context["demo_today"])[0]
+        # Leave richer date expressions to the model; a missing rule date is
+        # not proof that the speaker gave no date. Require a temporal cue.
+        months = (
+            r"(?:january|february|march|april|may|june|july|august|"
+            r"september|october|november|december)"
+        )
+        model_date_cue = re.search(
+            r"\b(?:days?|din|weeks?|hafte|hafta|months?|mahine|weekend|tonight)\b"
+            r"|\bthis\s+(?:morning|afternoon|evening)\b"
+            rf"|\b(?:\d{{1,2}}(?:st|nd|rd|th)?\s+{months}|{months}\s+\d{{1,2}})\b"
+            r"|(?:सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार|दिन|हफ्ते|सप्ताह)",
+            dispatch_source,
+        )
+        source_dates = {spoken_date, base.get("dispatch_date"), base.get("delay_date")}
+        source_dates.update(item.get("dispatch_date") for item in base.get("items", []))
+        source_dates.discard(None)
+
+        def merge_date(original, proposed):
+            # Validate even a rejected date so malformed provider data still
+            # follows the existing deterministic fallback contract.
+            if proposed is not None:
+                proposed = date.fromisoformat(proposed).isoformat()
+            if original:
+                return original
+            return proposed if proposed in source_dates or model_date_cue else None
+
         merged = {**base, **update}
-        for field in ("po_number", "dispatch_date", "delay_date"):
-            if merged.get(field) is None:
-                merged[field] = base.get(field)
+        if merged.get("po_number") is None:
+            merged["po_number"] = base.get("po_number")
+        for field in ("dispatch_date", "delay_date"):
+            original = base.get(field)
+            if merged.get(field):
+                original = original or base.get("dispatch_date") or base.get("delay_date")
+            merged[field] = merge_date(original, merged.get(field))
         items = update.get("items", base.get("items", []))
         if isinstance(items, list):
             known = {item["item"]: item for item in base.get("items", [])}
@@ -101,19 +171,12 @@ def _validate(candidate: dict, rule: dict, context: dict) -> dict:
                     raise ValueError("invalid item")
                 original = known.get(item.get("item"), {})
                 combined = {**original, **item}
-                if not combined.get("dispatch_date"):
-                    combined["dispatch_date"] = original.get("dispatch_date")
-                if (
-                    not combined.get("eta_note")
-                    and combined.get("dispatch_date") == original.get("dispatch_date")
-                ):
-                    combined["eta_note"] = original.get("eta_note")
+                combined["dispatch_date"] = merge_date(
+                    original.get("dispatch_date"), combined.get("dispatch_date")
+                )
+                combined["eta_note"] = merge_eta_note(original, combined)
                 merged["items"].append(combined)
-        if (
-            not merged.get("eta_note")
-            and merged.get("dispatch_date") == base.get("dispatch_date")
-        ):
-            merged["eta_note"] = base.get("eta_note")
+        merged["eta_note"] = merge_eta_note(base, merged)
         for field in ("vehicle_number", "invoice_status", "invoice_note"):
             if merged.get(field) is None:
                 merged[field] = base.get(field)
@@ -126,6 +189,7 @@ def _validate(candidate: dict, rule: dict, context: dict) -> dict:
             for key, value in candidate.items()
             if key in rule or key == "updates"
         },
+        source,
     )
     if rule["intent"] == "received" and rule.get("received_qty") is not None:
         merged["received_qty"] = rule["received_qty"]
@@ -176,7 +240,11 @@ def _validate(candidate: dict, rule: dict, context: dict) -> dict:
         updates = []
         rule_updates = {update["po_number"]: update for update in rule.get("updates", [])}
         for update in merged["updates"]:
-            update = merge_update(rule_updates.get(update["po_number"], {}), update)
+            number = int(update["po_number"])
+            base = rule_updates.get(number, {})
+            if not rule_updates and rule.get("po_number") in (None, number):
+                base = {key: value for key, value in rule.items() if key != "updates"}
+            update = merge_update(base, update, po_source(number))
             validate_update(update)
             if update.get("po_number") is not None:
                 updates.append(update)

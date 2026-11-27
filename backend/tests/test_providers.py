@@ -53,7 +53,8 @@ def test_llm_uses_valid_result_and_includes_context(monkeypatch, context):
     monkeypatch.setattr(httpx, "post", post)
     result = llm.extract_with_fallback("PO 448 ke 5000 nut kal", context())
     assert result["items"][0]["qty"] == 3000
-    assert result["dispatch_date"] == "2026-11-29"
+    # Model enrichment still applies, but cannot replace a spoken rule date.
+    assert result["dispatch_date"] == result["items"][0]["dispatch_date"] == "2026-11-28"
     assert result["raw"] == "PO 448 ke 5000 nut kal"
     _, call = calls[0]
     assert call["timeout"] == 8
@@ -227,6 +228,308 @@ def test_llm_preserves_spoken_item_eta(monkeypatch, context):
     result = llm.extract_with_fallback("PO 448 ke 5000 nut kal subah niklega", context())
     assert result["items"][0]["eta_note"] == "subah"
     assert result["eta_note"] == "subah"
+
+
+@pytest.mark.parametrize("note", [
+    "not before Monday", "cannot be before Monday", "can't be before Monday",
+    "no earlier than Monday", "  CANNOT BE BEFORE MONDAY.  ", "Can’t be before Monday!",
+])
+def test_llm_live_gupta_delay_reply_matches_no_key_path(monkeypatch, client, note):
+    transcript = "Coil Monday se pehle nahi ho payega."
+    reference = client.post("/api/chats/gupta/text", json={"text": transcript}).json()
+    client.post("/api/demo/reset").raise_for_status()
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    # Reproduce the redundant English note from the real Whisper/Groq failure.
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "delay", "po_number": 451, "dispatch_date": "2026-11-30",
+        "delay_date": "2026-11-30", "eta_note": note,
+        "items": [{"item": "CR coil", "qty": 2, "unit": "ton",
+                   "dispatch_date": "2026-11-30", "eta_note": note}],
+        "confidence": 0.96,
+    }))
+    result = client.post("/api/chats/gupta/text", json={"text": transcript}).json()
+    assert result["extraction"]["confidence"] == 0.96  # The model result was merged.
+    assert result["extraction"]["eta_note"] is None
+    assert result["extraction"]["items"][0]["eta_note"] is None
+    assert [message["text"] for message in result["bot_messages"]] == [
+        message["text"] for message in reference["bot_messages"]
+    ] == ["PO 451: 2 ton coil Monday ko (due 27 se late). Sahi hai?"]
+    confirmed = client.post("/api/chats/gupta/text", json={"text": "haan"}).json()
+    assert [(message["chat_id"], message["text"]) for message in confirmed["bot_messages"]] == [
+        ("gupta", "Theek hai, save kar diya. Gaadi number aur bill kab bhejoge?"),
+        ("manager", "Gupta Steel ka coil teen din late hai, Monday ko line 2 ruk sakti hai. Supplier ko call karun?"),
+    ]
+    for message in result["bot_messages"] + confirmed["bot_messages"]:
+        history = client.get(f"/api/chats/{message['chat_id']}/messages").json()
+        assert [row for row in history if row["id"] == message["id"]] == [message]
+    coil = next(po for po in client.get("/api/pos").json() if po["po_number"] == 451)["lines"][0]
+    assert coil["dispatch_date"] == "2026-11-30"
+    assert coil["eta_note"] is None
+    assert coil["status"] == "delayed"
+
+
+@pytest.mark.parametrize("timing", ["subah", "shaam", "10:30 baje"])
+@pytest.mark.parametrize("note", [
+    "not before Monday", "cannot be before Monday", "can't be before Monday", "no earlier than Monday",
+])
+def test_llm_redundant_weekday_note_preserves_spoken_timing(monkeypatch, context, timing, note):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "delay", "dispatch_date": "2026-11-30", "eta_note": note,
+        "items": [{"item": "CR coil", "qty": 2, "dispatch_date": "2026-11-30",
+                   "eta_note": note}],
+        "confidence": 0.96,
+    }))
+    result = llm.extract_with_fallback(
+        f"Coil Monday se pehle nahi ho payega, {timing} niklega.", context("gupta")
+    )
+    assert result["confidence"] == 0.96
+    assert result["dispatch_date"] == result["items"][0]["dispatch_date"] == "2026-11-30"
+    assert result["eta_note"] == result["items"][0]["eta_note"] == timing
+
+
+@pytest.mark.parametrize("note", [
+    "subah", "shaam", "10:30 baje", "not before Monday subah",
+    "not before Monday shaam", "not before Monday, date uncertain",
+    "maybe Monday", "not Monday", "after Monday", "not before Tuesday",
+    "not before 2026-11-30", "Monday 2026-12-07",
+    "cannot be before Monday subah", "can't be before Monday shaam",
+    "no earlier than Monday 10:30 baje", "cannot be before Monday, date uncertain",
+    "maybe cannot be before Monday", "no earlier than Monday, probably",
+    "no earlier than Tuesday", "can't be before 2026-12-01",
+    "cannot be before Monday, 2026-12-07", "cannot be after Monday",
+])
+def test_llm_keeps_meaningful_eta_notes(monkeypatch, context, note):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "delay", "dispatch_date": "2026-11-30", "eta_note": note,
+        "items": [{"item": "CR coil", "qty": 2, "dispatch_date": "2026-11-30",
+                   "eta_note": note}],
+        "confidence": 0.96,
+    }))
+    result = llm.extract_with_fallback("Coil Monday se pehle nahi ho payega.", context("gupta"))
+    assert result["confidence"] == 0.96
+    assert result["dispatch_date"] == result["items"][0]["dispatch_date"] == "2026-11-30"
+    assert result["eta_note"] == result["items"][0]["eta_note"] == note
+
+
+@pytest.mark.parametrize("transcript,when,expected_note", [
+    ("Coil Monday ko niklega.", "2026-11-30", "not before Monday"),
+    ("Coil Tuesday se pehle nahi ho payega.", "2026-12-01", "not before Monday"),
+    ("Coil Monday se pehle nahi ho payega.", "2026-12-07", None),
+])
+@pytest.mark.parametrize("note", [
+    "not before Monday", "cannot be before Monday", "can't be before Monday", "no earlier than Monday",
+])
+def test_llm_weekday_note_uses_source_date(monkeypatch, context, transcript, when, expected_note, note):
+    rule = extract(transcript, context("gupta"))
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": rule["intent"], "dispatch_date": when, "eta_note": note,
+        "items": [{"item": "CR coil", "qty": 2, "dispatch_date": when,
+                   "eta_note": note}],
+        "confidence": 0.96,
+    }))
+    result = llm.extract_with_fallback(transcript, context("gupta"))
+    assert result["confidence"] == 0.96
+    # D5 allowed next week's Monday to win. Source dates now take precedence;
+    # its redundant English note is normalized against the corrected date.
+    assert result["dispatch_date"] == result["items"][0]["dispatch_date"] == rule["dispatch_date"]
+    assert result["eta_note"] == result["items"][0]["eta_note"] == (note if expected_note else None)
+
+
+@pytest.mark.parametrize("transcript,note,when,redundant", [
+    ("Coil Tuesday se pehle nahi ho payega.", "cannot be before Tuesday", "2026-12-01", True),
+    ("Coil Saturday se pehle nahi ho payega.", "no earlier than Saturday.", "2026-11-28", True),
+    ("Coil 2026-12-01, Monday se pehle nahi ho payega.", "can't be before Monday", "2026-12-01", False),
+])
+def test_llm_lower_bound_note_matches_merged_weekday(monkeypatch, context, transcript, note, when, redundant):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "delay", "dispatch_date": when, "eta_note": note,
+        "items": [{"item": "CR coil", "qty": 2, "dispatch_date": when, "eta_note": note}],
+        "confidence": 0.96,
+    }))
+    result = llm.extract_with_fallback(transcript, context("gupta"))
+    assert result["confidence"] == 0.96
+    assert result["dispatch_date"] == result["items"][0]["dispatch_date"] == when
+    assert result["eta_note"] == result["items"][0]["eta_note"] == (None if redundant else note)
+
+
+@pytest.mark.parametrize("when", ["2026-11-28", "2026-12-01", "2026-12-07", None])
+def test_llm_conflicting_delay_dates_keep_spoken_monday(monkeypatch, context, when):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "delay", "dispatch_date": when, "delay_date": when,
+        "items": [{"item": "CR coil", "qty": 2, "dispatch_date": when}],
+        "confidence": 0.96,
+    }))
+    result = llm.extract_with_fallback(
+        "Coil Monday se pehle nahi ho payega, subah niklega.", context("gupta")
+    )
+    assert result["confidence"] == 0.96
+    assert result["dispatch_date"] == result["delay_date"] == "2026-11-30"
+    assert result["items"][0]["dispatch_date"] == "2026-11-30"
+    assert result["eta_note"] == result["items"][0]["eta_note"] == "subah"
+
+
+def test_llm_wrong_saturday_reply_and_confirmed_alert_keep_monday(monkeypatch, client):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "delay", "po_number": 451,
+        "dispatch_date": "2026-11-28", "delay_date": "2026-11-28",
+        "items": [{"item": "CR coil", "qty": 2, "unit": "ton",
+                   "dispatch_date": "2026-11-28"}],
+        "confidence": 0.98,
+    }))
+    result = client.post("/api/chats/gupta/text", json={
+        "text": "Coil Monday se pehle nahi ho payega.",
+    }).json()
+    assert result["extraction"]["confidence"] == 0.98
+    assert [message["text"] for message in result["bot_messages"]] == [
+        "PO 451: 2 ton coil Monday ko (due 27 se late). Sahi hai?",
+    ]
+    confirmed = client.post("/api/chats/gupta/text", json={"text": "हाँ सर, सही है."}).json()
+    assert [message["text"] for message in confirmed["bot_messages"] if message["chat_id"] == "manager"] == [
+        "Gupta Steel ka coil teen din late hai, Monday ko line 2 ruk sakti hai. Supplier ko call karun?",
+    ]
+    pos = {po["po_number"]: po for po in client.get("/api/pos").json()}
+    assert pos[451]["lines"][0]["dispatch_date"] == "2026-11-30"
+    assert pos[451]["lines"][0]["status"] == "delayed"
+    assert pos[452]["lines"][0]["dispatch_date"] is None
+
+
+def test_llm_per_item_dates_take_precedence_over_conflicting_model_dates(monkeypatch, context):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "supplier_update", "dispatch_date": "2026-12-01", "delay_date": "2026-12-01",
+        "items": [
+            {"item": "washer M6", "qty": 2000, "dispatch_date": "2026-11-28"},
+            {"item": "nut 6x6", "qty": 5000, "dispatch_date": "2026-11-29"},
+        ], "confidence": 0.96,
+    }))
+    result = llm.extract_with_fallback("PO 448: 5000 nut kal subah, washer parso shaam", context())
+    assert result["confidence"] == 0.96
+    assert result["dispatch_date"] == result["delay_date"] == "2026-11-28"
+    items = {item["item"]: item for item in result["items"]}
+    assert (items["nut 6x6"]["dispatch_date"], items["nut 6x6"]["eta_note"]) == ("2026-11-28", "subah")
+    assert (items["washer M6"]["dispatch_date"], items["washer M6"]["eta_note"]) == ("2026-11-29", "shaam")
+
+
+@pytest.mark.parametrize("when", ["2026-12-01", None])
+def test_llm_multi_po_dates_are_merged_by_po(monkeypatch, context, when):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "supplier_update", "updates": [
+            {"po_number": 456, "dispatch_date": when, "delay_date": when,
+             "items": [{"item": "carton", "qty": 300, "dispatch_date": when}]},
+            {"po_number": 455, "dispatch_date": when, "delay_date": when,
+             "items": [{"item": "carton", "qty": 800, "dispatch_date": when}]},
+        ], "confidence": 0.96,
+    }))
+    result = llm.extract_with_fallback(
+        "PO 455 ke 800 carton kal niklega, PO 456 ke 300 carton parso bhejunga, bill Monday ko.",
+        context("patel"),
+    )
+    assert result["confidence"] == 0.96
+    updates = {update["po_number"]: update for update in result["updates"]}
+    for number, day in [(455, "2026-11-28"), (456, "2026-11-29")]:
+        assert updates[number]["dispatch_date"] == updates[number]["items"][0]["dispatch_date"] == day
+
+
+@pytest.mark.parametrize("transcript", [
+    "PO 448 ka maal ready hai", "PO 448 ke 5000 nut ready hain",
+    "PO 448 ke nut ready hain, bill Monday ko bhejunga",
+    "PO 448 ke nut ready hain, bill in three days bhejunga",
+    "PO 448 nut may ship",
+])
+def test_llm_cannot_invent_dates_without_dispatch_date_evidence(monkeypatch, context, transcript):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "supplier_update", "po_number": 448,
+        "dispatch_date": "2026-11-30", "delay_date": "2026-11-30",
+        "items": [{"item": "nut 6x6", "qty": 5000, "dispatch_date": "2026-11-30"}],
+        "updates": [{"po_number": 448, "dispatch_date": "2026-11-30",
+                     "items": [{"item": "nut 6x6", "qty": 5000, "dispatch_date": "2026-11-30"}]}],
+        "confidence": 0.96,
+    }))
+    result = llm.extract_with_fallback(transcript, context())
+    assert result["confidence"] == 0.96
+    assert result["dispatch_date"] is result["delay_date"] is None
+    assert result["items"][0]["dispatch_date"] is None
+    assert result["updates"][0]["dispatch_date"] is None
+    assert result["updates"][0]["items"][0]["dispatch_date"] is None
+
+
+@pytest.mark.parametrize("phrase,when", [
+    ("in three days", "2026-11-30"), ("agle hafte", "2026-12-04"),
+    ("this evening", "2026-11-27"), ("May 30", "2027-05-30"),
+])
+def test_llm_can_interpret_date_phrases_missing_from_rules(monkeypatch, context, phrase, when):
+    transcript = f"PO 448 ke 5000 nut {phrase} ship karunga, bill kal bhejunga"
+    assert extract(transcript, context())["dispatch_date"] is None
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "supplier_update", "dispatch_date": when, "eta_note": "date uncertain",
+        "items": [{"item": "nut 6x6", "qty": 5000, "dispatch_date": when,
+                   "eta_note": "date uncertain"}], "confidence": 0.96,
+    }))
+    result = llm.extract_with_fallback(transcript, context())
+    assert result["confidence"] == 0.96
+    assert result["dispatch_date"] == result["items"][0]["dispatch_date"] == when
+    assert result["eta_note"] == result["items"][0]["eta_note"] == "date uncertain"
+
+
+def test_llm_unknown_item_date_can_use_its_own_unparsed_timing(monkeypatch, context):
+    transcript = "PO 448: nut Monday, washer in four days ship karunga"
+    assert extract(transcript, context())["items"][1]["dispatch_date"] is None
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "supplier_update", "items": [
+            {"item": "nut 6x6", "qty": 5000, "dispatch_date": "2026-11-28"},
+            {"item": "washer M6", "qty": 2000, "dispatch_date": "2026-12-01"},
+        ], "confidence": 0.96,
+    }))
+    result = llm.extract_with_fallback(transcript, context())
+    assert result["confidence"] == 0.96
+    assert [item["dispatch_date"] for item in result["items"]] == ["2026-11-30", "2026-12-01"]
+
+
+def test_llm_date_evidence_stays_in_its_own_po(monkeypatch, context):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "supplier_update", "updates": [
+            {"po_number": 455, "dispatch_date": "2026-11-30",
+             "items": [{"item": "carton", "qty": 800, "dispatch_date": "2026-11-30"}]},
+            {"po_number": 456, "dispatch_date": "2026-11-30",
+             "items": [{"item": "carton", "qty": 300, "dispatch_date": "2026-11-30"}]},
+        ], "confidence": 0.96,
+    }))
+    result = llm.extract_with_fallback(
+        "PO 455 ke 800 carton in three days ship karunga, PO 456 ke 300 carton ready hain, bill Monday ko.",
+        context("patel"),
+    )
+    assert result["confidence"] == 0.96
+    first, second = result["updates"]
+    assert first["dispatch_date"] == first["items"][0]["dispatch_date"] == "2026-11-30"
+    assert second["dispatch_date"] is second["items"][0]["dispatch_date"] is None
+
+
+def test_llm_invoice_date_cannot_complete_missing_dispatch_date(monkeypatch, client):
+    initial = client.post("/api/chats/sharma/text", json={"text": "PO 448 ke 5000 nut ready hain"}).json()
+    assert [message["text"] for message in initial["bot_messages"]] == ["Dispatch kab hoga? Date bata dijiye."]
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
+        "intent": "missing_info", "dispatch_date": "2026-11-30",
+        "delay_date": "2026-11-30", "invoice_status": "pending", "invoice_note": "Monday",
+        "confidence": 0.96,
+    }))
+    result = client.post("/api/chats/sharma/text", json={"text": "bill Monday ko bhejunga"}).json()
+    assert result["extraction"]["confidence"] == 0.96
+    assert result["extraction"]["dispatch_date"] is result["extraction"]["delay_date"] is None
+    assert [message["text"] for message in result["bot_messages"]] == ["Dispatch kab hoga? Date bata dijiye."]
+    assert result["pos_changed"] == []
+    assert all(line["dispatch_date"] is None for po in client.get("/api/pos").json() for line in po["lines"])
 
 
 def test_llm_nulls_do_not_erase_explicit_po_and_dates(monkeypatch, context):

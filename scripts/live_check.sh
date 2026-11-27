@@ -104,7 +104,7 @@ patel:08_two_pos:supplier_update
 STEPS
 
 if (( failed )); then
-  echo 'Live check failed: unexpected intent(s).'
+  echo 'Live check failed: intent or reply parity check failed.'
   exit 1
 fi
 echo 'Live check passed (9 real audio uploads; replies match the no-key path).'

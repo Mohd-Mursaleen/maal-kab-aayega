@@ -1,4 +1,4 @@
-"""Regenerate character voice notes with Sarvam, preserving the noise fixture."""
+"""Regenerate Bulbul v3 named voices once, preserving the noise fixture."""
 
 import json
 import os
@@ -37,6 +37,11 @@ def main():
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         raise SystemExit("Sample generation requires ffmpeg and ffprobe.")
     manifest = samples.all_samples()
+    planned_chars = sum(len(tts.comma_quantities(s["transcript"])) for s in manifest)
+    if planned_chars > 6000:
+        raise SystemExit("Sample generation exceeds the 6,000-character batch limit.")
+    print(f"Model: {tts.SARVAM_MODEL}; {planned_chars} planned characters; no retries.",
+          flush=True)
     characters, generated = 0, 0
     for sample in manifest:
         sample["voice"] = tts.SPEAKERS[sample["chat_id"]]
@@ -44,7 +49,9 @@ def main():
             continue
         text = sample["transcript"]
         try:
-            wav = tts.sarvam_wav(text, timeout=30, speaker=sample["chat_id"])
+            wav = tts.sarvam_wav(
+                text, timeout=30, speaker=sample["chat_id"], retry_rate_limits=False,
+            )
             tts.write_audio(
                 wav, samples.SAMPLES_DIR / sample["file"], timeout=30, min_duration=1,
             )
@@ -52,6 +59,7 @@ def main():
             # Never print request headers or exceptions containing credentials.
             raise SystemExit(f"{sample['id']} failed ({type(exc).__name__}).") from None
         characters += len(tts.comma_quantities(text))
+        sample["model"] = tts.SARVAM_MODEL
         generated += 1
         print(f"Generated {generated}: {sample['file']}", flush=True)
     manifest_path = samples.SAMPLES_DIR / "manifest.json"
@@ -62,7 +70,7 @@ def main():
     size = sum((samples.SAMPLES_DIR / sample["file"]).stat().st_size
                for sample in manifest if sample["id"] != "09_noise")
     print(f"Samples: {generated} regenerated, {size:,} bytes; "
-          f"{characters:,} Sarvam text characters (excluding retries).", flush=True)
+          f"{characters:,} Sarvam text characters; no retries.", flush=True)
 
 
 if __name__ == "__main__":

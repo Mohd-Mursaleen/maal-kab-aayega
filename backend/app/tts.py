@@ -17,13 +17,14 @@ from .db import BACKEND_DIR
 
 TTS_DIR = BACKEND_DIR / "media/tts"
 SPEAKERS = {
-    "bot": "ritu_hi_customer",
-    "sharma": "kabir_hi_conversational",
-    "gupta": "mahesh_hi_documentary",
-    "patel": "anand_hi_news",
-    "store": "tarun_hi_conversational",
+    "bot": "ritu",
+    "sharma": "kabir",
+    "gupta": "amit",
+    "patel": "rohan",
+    "store": "aditya",
 }
 SARVAM_URL = "https://api.sarvam.ai/text-to-speech"
+SARVAM_MODEL = "bulbul:v3"
 EDGE_VOICE = "hi-IN-SwaraNeural"
 # Match whole vehicle registrations first, protecting their trailing four digits.
 _QUANTITIES = re.compile(
@@ -69,7 +70,10 @@ def cache_path(text: str, speaker_id: str) -> Path:
     return TTS_DIR / name
 
 
-def sarvam_wav(text: str, *, timeout: float = 6, speaker: str = "bot") -> bytes:
+def sarvam_wav(
+    text: str, *, timeout: float = 6, speaker: str = "bot",
+    retry_rate_limits: bool = True,
+) -> bytes:
     """Fetch WAV bytes; only rate limits are retried, within the caller's budget."""
     key = os.getenv("SARVAM_API_KEY", "").strip()
     if not key:
@@ -78,7 +82,8 @@ def sarvam_wav(text: str, *, timeout: float = 6, speaker: str = "bot") -> bytes:
     if not text or len(text) > 2500:
         raise ValueError("Sarvam text must contain 1 to 2500 characters")
     deadline = monotonic() + timeout
-    for attempt in range(3):
+    attempts = 3 if retry_rate_limits else 1
+    for attempt in range(attempts):
         remaining = deadline - monotonic()
         if remaining <= 0:
             raise TimeoutError("Speech budget exhausted")
@@ -88,7 +93,7 @@ def sarvam_wav(text: str, *, timeout: float = 6, speaker: str = "bot") -> bytes:
             json={
                 "text": text,
                 "language_code": "hi-IN",
-                "model": "bulbul:v4-flash",
+                "model": SARVAM_MODEL,
                 "speaker": SPEAKERS[speaker],
                 "speech_sample_rate": 24000,
                 "output_audio_codec": "wav",
@@ -97,7 +102,7 @@ def sarvam_wav(text: str, *, timeout: float = 6, speaker: str = "bot") -> bytes:
             },
             timeout=remaining,
         )
-        if response.status_code == 429 and attempt < 2:
+        if response.status_code == 429 and attempt < attempts - 1:
             backoff = 0.5 * (2 ** attempt)
             if deadline - monotonic() <= backoff:
                 raise TimeoutError("Speech budget exhausted during rate limit")

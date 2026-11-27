@@ -1,4 +1,13 @@
 const paths = {
+  wifi: <><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0m-11 4a6 6 0 0 1 8 0" /><circle cx="12" cy="20" r="1" fill="currentColor" /></>,
+  search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></>,
+  camera: <><path d="M3 7h4l2-3h6l2 3h4v14H3z" /><circle cx="12" cy="13" r="4" /></>,
+  menu: <><circle cx="12" cy="4" r="1" fill="currentColor" /><circle cx="12" cy="12" r="1" fill="currentColor" /><circle cx="12" cy="20" r="1" fill="currentColor" /></>,
+  call: <path d="m5 3 4 4-2 3a16 16 0 0 0 7 7l3-2 4 4-2 3C9 23 1 15 2 6l3-3Z" />,
+  video: <><rect x="2" y="6" width="14" height="12" rx="2" /><path d="m16 10 6-4v12l-6-4" /></>,
+  emoji: <><circle cx="12" cy="12" r="10" /><path d="M7 14a5 5 0 0 0 10 0M8 8h.01M16 8h.01" /></>,
+  muted: <><path d="M8 4a5 5 0 0 1 9 3v6l3 3H7m3 4h4M3 3l18 18M5 8v5l-2 3" /></>,
+  pdf: <><path d="M5 2h9l5 5v15H5zM14 2v6h5" /><path d="M8 13h8m-8 4h6" /></>,
   back: <path d="m14 6-6 6 6 6M8 12h12" />,
   chevron: <path d="m9 5 7 7-7 7" />,
   down: <path d="m6 9 6 6 6-6" />,
@@ -22,6 +31,6 @@ const paths = {
   battery: <><rect x="2" y="7" width="17" height="10" rx="2" /><path d="M22 10v4M5 10h11v4H5z" /></>,
 }
 
-export default function Icon({ name, size = 20, ...props }) {
+export default function Icon({ name, size = 24, ...props }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>{paths[name] || paths.chat}</svg>
 }

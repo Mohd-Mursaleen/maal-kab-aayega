@@ -1,64 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import Icon from './Icons.jsx'
 import { messageKey, sampleUrl } from './api.js'
-import { playAudio, stopAudio, useAudio } from './audio.js'
+import { stopAudio } from './audio.js'
 import { clockTime, useRecorder } from './useRecorder.js'
-
-export function Avatar({ chat, small = false }) {
-  const initials = chat?.id === 'store' ? null : (chat?.name || '').split(' ').slice(0, 2).map((word) => word[0]).join('')
-  return <span className={`avatar avatar-${chat?.id || 'store'} ${small ? 'avatar-small' : ''}`} aria-hidden="true">{initials || <Icon name="mic" size={24} />}</span>
-}
-
-function VoiceNote({ message, preview = false }) {
-  const playback = useAudio()
-  const key = preview ? `preview:${message.id}` : messageKey(message)
-  const active = playback.key === key
-  const playing = active && playback.playing
-  const missing = message.audio_url && playback.missing.includes(message.audio_url)
-  const text = message.transcript || message.text || ''
-  const fallback = message.sender === 'bot'
-  const duration = active ? playback.duration : Math.max(2, text.split(/\s+/).length / 2.5)
-  const progress = active ? playback.progress : 0
-  return <div className={`voice-note ${preview ? 'voice-preview' : ''}`}>
-    <button className="voice-play icon-button" aria-label={`${playing ? 'Pause' : 'Play'} ${preview ? 'sample preview' : 'voice note'}`} disabled={!fallback && (!message.audio_url || missing)} onClick={() => playAudio({ key, url: message.audio_url, text, fallback })}>
-      <Icon name={playing ? 'pause' : 'play'} size={22} />
-    </button>
-    {!preview && <div className="voice-track">
-      <div className="waveform" aria-hidden="true">{Array.from({ length: 34 }, (_, index) => <i key={index} className={index / 34 <= progress ? 'played' : ''} style={{ height: `${5 + ((index * 17 + text.length * 3) % 22)}px` }} />)}</div>
-      <div className="voice-duration"><span>{clockTime(playing ? duration * progress : duration)}</span><span>{fallback ? 'Hindi voice' : 'Voice note'}</span></div>
-    </div>}
-    {(missing || (!fallback && !message.audio_url)) && <span className="clip-missing">clip missing</span>}
-    {active && playback.error && <span className="clip-missing">{playback.error}</span>}
-  </div>
-}
-
-function MessageBubble({ message, latency }) {
-  let meta = {}
-  try { meta = JSON.parse(message.meta_json || '{}') } catch { /* Older messages may lack metadata. */ }
-  if (message.kind === 'system') return <div className="system-message" role="status">{message.text}</div>
-  const outgoing = message.sender === 'user'
-  const voice = message.kind === 'voice' || (!outgoing && !['system', 'pinned'].includes(message.kind))
-  const text = outgoing ? message.transcript ?? message.text : message.text
-  const time = new Date(message.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-  return <article className={`message ${outgoing ? 'outgoing' : 'incoming'} ${message.kind === 'alert' ? 'alert-message' : ''}`} aria-label={`${outgoing ? 'You' : 'Bot'}: ${text || 'Voice note'}`}>
-    {meta.forwarded_from && <div className="forwarded-label"><Icon name="forward" size={13} />Forwarded</div>}
-    {message.kind === 'alert' && <div className="alert-label"><Icon name="alert" size={13} />ALERT</div>}
-    {voice && <VoiceNote message={message} />}
-    <p className={voice ? 'transcript' : 'message-text'}>{text || 'Awaaz saaf nahi aayi.'}</p>
-    <div className="message-footer">{latency != null && !outgoing && <span className="latency">{latency} ms</span>}<time dateTime={message.created_at}>{time}</time>{outgoing && <Icon name="check" size={16} />}</div>
-  </article>
-}
-
-function PinnedSummary({ pinned }) {
-  const [expanded, setExpanded] = useState(false)
-  if (!pinned) return null
-  return <div className={`pinned-summary ${expanded ? 'is-expanded' : ''}`}>
-    <button className="pinned-toggle" onClick={() => setExpanded(!expanded)} aria-label={expanded ? 'Collapse pinned summary' : 'Expand pinned summary'} aria-expanded={expanded}>
-      <Icon name="pin" size={19} /><span><strong>Pinned · Aaj ka hisaab</strong><span>{pinned.text?.split('\n')[1] || 'Daily PO summary'}</span></span><Icon name="down" size={17} />
-    </button>
-    {expanded && <p>{pinned.text}</p>}
-  </div>
-}
+import PhoneFrame from './wa/PhoneFrame.jsx'
+import ChatHeader from './wa/ChatHeader.jsx'
+import ChatList from './wa/ChatList.jsx'
+import MessageBubble from './wa/MessageBubble.jsx'
+import VoiceNote from './wa/VoiceNote.jsx'
+import PinnedSummary from './wa/PinnedSummary.jsx'
+import TypingIndicator from './wa/TypingIndicator.jsx'
 
 function SamplesSheet({ samples, onClose, onSend, busy, error, onRetry }) {
   const sheet = useRef(null)
@@ -125,7 +77,7 @@ function Composer({ chatId, samples, demoMode, onSend, onNotice, busy, recording
       <form className="composer" onSubmit={(event) => { event.preventDefault(); if (!text.trim() || disabled || recording) return; onSend({ text: text.trim() }); setText('') }}>
         <div className="composer-tools">
           <button type="button" className={`samples-button ${demoMode ? 'samples-prominent' : ''}`} aria-label="Open sample clips" disabled={disabled || recording} onClick={() => setShowSamples(true)}><Icon name="clip" size={19} /><span>Samples</span></button>
-          {typing ? <input aria-label="Type a fallback message" placeholder="PO ka update…" value={text} maxLength={10000} disabled={disabled || recording} onChange={(event) => setText(event.target.value)} autoFocus /> : <span className="composer-placeholder">Voice note bhejein</span>}
+          {typing ? <input aria-label="Type a fallback message" placeholder="Message" value={text} maxLength={10000} disabled={disabled || recording} onChange={(event) => setText(event.target.value)} autoFocus /> : <span className="composer-placeholder">Message</span>}
           <button type="button" className="icon-button keyboard-button" aria-label={typing ? 'Hide typing fallback' : 'Show typing fallback'} aria-pressed={typing} disabled={disabled || recording} onClick={() => setTyping(!typing)}><Icon name="keyboard" size={18} /></button>
         </div>
         {typing && text.trim() ? <button className="mic-button" aria-label="Send typed message" disabled={disabled || recording}><Icon name="send" /></button> : <button type="button" className={`mic-button ${recording ? 'is-recording' : ''}`} aria-label={recording ? 'Stop recording and send' : 'Record voice note: hold, or tap on touch screens'} aria-pressed={recording} disabled={disabled}
@@ -150,64 +102,25 @@ function Composer({ chatId, samples, demoMode, onSend, onNotice, busy, recording
   </>
 }
 
-function ChatScreen({ chat, messages, latency, pinned, busy, onBack, ...composerProps }) {
+
+function ChatScreen({ chat, messages, latency = {}, pinned, busy, onBack, ...composerProps }) {
   const scroll = useRef(null)
-  const nearBottom = useRef(true)
-  const [hasNew, setHasNew] = useState(false)
-  const lastKey = messages.at(-1) ? messageKey(messages.at(-1)) : ''
-  const goBottom = () => {
-    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
-    nearBottom.current = true
-    setHasNew(false)
-  }
-  useEffect(() => {
-    if (nearBottom.current || messages.at(-1)?.sender === 'user' || busy) goBottom()
-    else setHasNew(true)
-  }, [lastKey, busy, messages.length])
+  useEffect(() => { if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight }, [messages, busy])
   return <>
-    <header className="chat-header"><button className="icon-button back-button" aria-label="Back to chat list" onClick={onBack}><Icon name="back" /></button><Avatar chat={chat} small /><div className="chat-heading"><h3>{chat.name}</h3><span>{chat.id === 'store' ? 'bot · Hindi / Hinglish' : 'online'}</span></div><Icon name="mic" size={20} /></header>
+    <ChatHeader name={chat.id === 'manager' ? 'Maal Kab Aayega · Alerts' : 'Maal Kab Aayega'} avatar="bot" status={busy ? 'typing…' : 'online'} onBack={onBack} />
     {chat.id === 'manager' && <PinnedSummary pinned={pinned} />}
-    <div className="conversation-wrap">
-      <div className="messages" ref={scroll} role="log" aria-label={`${chat.name} messages`} aria-live="polite" aria-relevant="additions" onScroll={() => {
-        const element = scroll.current
-        nearBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 90
-        if (nearBottom.current) setHasNew(false)
-      }}>
-        <div className="conversation-date">Aaj</div>
-        <div className="conversation-notice"><Icon name="mic" size={14} />Hindi bolo. Hisaab apne aap.</div>
-        {messages.filter((message) => message.kind !== 'pinned').map((message) => <MessageBubble key={messageKey(message)} message={message} latency={latency[messageKey(message)]} />)}
-        {!messages.some((message) => message.kind !== 'pinned') && <div className="chat-empty"><Icon name="chat" size={32} /><p>{chat.id === 'manager' ? 'Supplier updates, alerts aur forwarded notes yahan aayenge.' : 'Poochiye: “Aaj kaunsa maal aana hai?”'}</p></div>}
-        {busy && <div className="pending-bubble" role="status"><span className="spinner" />sun raha hoon<span className="listening-dots">...</span></div>}
-      </div>
-      {hasNew && <button className="new-messages" aria-label="Scroll to latest message" onClick={goBottom}><Icon name="down" size={18} />New message</button>}
+    <div className="wa-messages" ref={scroll} role="log" aria-label={`${chat.name} messages`} aria-live="polite"><div className="wa-date">TODAY</div>
+      {messages.filter((m) => m.kind !== 'pinned').map((message, i, all) => <MessageBubble key={messageKey(message)} message={message} first={i === 0 || message.sender !== all[i - 1].sender} latency={latency[messageKey(message)]} />)}
+      {!messages.length && <p className="wa-empty">Poochiye: “Aaj kaunsa maal aana hai?”</p>}
+      {busy && <TypingIndicator />}
     </div>
     <Composer key={chat.id} chatId={chat.id} busy={busy} {...composerProps} />
   </>
 }
-
-function ChatList({ chats, factory, onOpen, loading }) {
-  return <div className="chat-list-screen">
-    <header className="list-header"><div><h3>WhatsApp</h3><Icon name="chat" size={22} /></div><span>Chats</span></header>
-    <div className="chat-list">
-      <div className="list-intro">{factory ? 'Factory ki baat, ek jagah.' : 'Supplier se seedha update.'}</div>
-      {loading && <div className="empty-note"><span className="spinner" /> Chats load ho rahe hain…</div>}
-      {chats.map((chat) => {
-        const last = chat.last_message
-        const preview = last?.transcript || last?.text || (chat.id === 'manager' ? 'Daily summary & supplier alerts' : 'Voice note se poochiye')
-        return <button className="chat-list-row" key={chat.id} aria-label={`Open ${chat.name}`} onClick={() => onOpen(chat.id)}><Avatar chat={chat} /><span className="chat-list-content"><span className="chat-list-top"><strong>{chat.name}</strong><span>{last ? new Date(last.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}</span></span><span className="chat-list-bottom"><span>{last?.kind === 'voice' && <Icon name="mic" size={13} />}{preview}</span>{chat.unread > 0 && <b className="unread-badge" aria-label={`${chat.unread} unread messages`}>{chat.unread}</b>}</span></span></button>
-      })}
-    </div>
-    <div className="list-bottom-note"><Icon name="mic" size={18} /><strong>{factory ? 'Maal kab aayega? Bas pooch lo.' : 'Update bolke bhejo. Kaam ho gaya.'}</strong><p>{factory ? 'Spoken questions. Instant answers.' : 'Hindi aur Hinglish voice notes.'}</p></div>
-  </div>
-}
-
-export default function Phone({ title, description, factory = false, chats, openId, onOpen, messages, loading, ...chatProps }) {
-  const chat = chats.find((item) => item.id === openId)
-  return <section className={`phone-panel ${factory ? 'factory-panel' : 'supplier-panel'}`} aria-label={title}>
-    <div className="panel-heading"><div><h2>{title}</h2><p>{description}</p></div><span className="panel-count">{chats.length} chats</span></div>
-    <div className="phone"><div className="phone-status" aria-hidden="true"><span>9:41</span><div className="phone-speaker" /><span><Icon name="signal" size={14} /><Icon name="battery" size={19} /></span></div>
-      {chat ? <ChatScreen key={chat.id} chat={chat} messages={messages} onBack={() => onOpen(null)} {...chatProps} /> : <ChatList chats={chats} factory={factory} onOpen={onOpen} loading={loading} />}
-      <div className="phone-home" aria-hidden="true"><span /></div>
-    </div>
-  </section>
+export default function Phone({ chats, openId, onOpen, messages, loading, ...chatProps }) {
+  const chat = chats.find((c) => c.id === openId)
+  const label = chat ? `${chat.id === 'store' ? 'Store keeper' : chat.name} · ${chat.kind === 'supplier' ? 'supplier' : 'factory'}` : 'Your factory · all chats'
+  return <PhoneFrame label={label}><AnimatePresence mode="wait" initial={false}><motion.div className="wa-conversation" key={chat?.id || 'list'} initial={{ opacity: 0, x: chat ? 48 : -48 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -48 }} transition={{ duration: .2 }}>
+    {chat ? <ChatScreen chat={chat} messages={messages} onBack={() => onOpen(null)} {...chatProps} /> : <ChatList chats={chats} onOpen={onOpen} loading={loading} />}
+  </motion.div></AnimatePresence></PhoneFrame>
 }

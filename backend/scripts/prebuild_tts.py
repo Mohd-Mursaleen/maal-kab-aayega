@@ -1,7 +1,8 @@
-"""Replay the no-Groq demo and cache Sarvam bot speech. Requires SARVAM_API_KEY."""
+"""Replay the no-Groq demo and cache Bulbul v3 bot speech without retries."""
 
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -92,29 +93,51 @@ def main():
     if not shutil.which("ffmpeg"):
         raise SystemExit("Prebuilding bundled MP3s requires ffmpeg.")
     texts = collect_demo_texts()
+    planned_chars = sum(
+        len(tts.comma_quantities(text)) for text in texts
+        if not tts.cache_path(text, tts.SPEAKERS["bot"]).is_file()
+    )
+    if planned_chars > 6000:
+        raise SystemExit("Bot generation exceeds the 6,000-character batch limit.")
+    print(f"Model: {tts.SARVAM_MODEL}; speaker: {tts.SPEAKERS['bot']}; "
+          f"{planned_chars} planned characters; no retries.", flush=True)
     before = set(tts.TTS_DIR.glob("*.mp3"))
     failed = []
     characters = 0
-    # Refuse edge fallback so every bundled file has the intended Sarvam persona.
+    # Call Sarvam directly: a batch failure must stop without retries or fallback.
     with patch.dict(os.environ, {"TTS_DISABLED": "0", "EDGE_TTS_FALLBACK": "0"}):
         for index, text in enumerate(texts, 1):
-            if not tts.cache_path(text, tts.SPEAKERS["bot"]).is_file():
+            path = tts.cache_path(text, tts.SPEAKERS["bot"])
+            if not path.is_file():
                 characters += len(tts.comma_quantities(text))
-            # Offline prebuilding can wait for long summaries; interactive turns
-            # retain the default six-second shared budget in handlers.py.
-            audio_url = tts.speak_hindi(text, timeout=30, speaker="bot")
-            print(f"TTS {index}/{len(texts)}: {audio_url or 'FAILED'}", flush=True)
-            if not audio_url:
+                try:
+                    wav = tts.sarvam_wav(
+                        text, timeout=30, speaker="bot", retry_rate_limits=False,
+                    )
+                    tts.write_audio(wav, path, timeout=30)
+                except Exception as exc:
+                    raise SystemExit(
+                        f"TTS {index}/{len(texts)} failed ({type(exc).__name__}); "
+                        f"{characters} characters attempted. Stopped without retries."
+                    ) from None
+            try:
+                subprocess.run(
+                    ["ffmpeg", "-v", "error", "-nostdin", "-i", str(path),
+                     "-f", "null", "-"],
+                    capture_output=True, timeout=30, check=True,
+                )
+            except (OSError, subprocess.SubprocessError):
                 failed.append(text)
+            print(f"TTS {index}/{len(texts)}: /media/tts/{path.name}", flush=True)
     files = list(tts.TTS_DIR.glob("*.mp3"))
     size = sum(file.stat().st_size for file in files)
     print(
         f"Cache: {len(files)} MP3s, {size:,} bytes ({size / 1_000_000:.2f} MB); "
         f"{len(set(files) - before)} new files; {len(failed)} failures; "
-        f"{characters:,} Sarvam text characters (excluding retries).", flush=True
+        f"{characters:,} Sarvam text characters; no retries.", flush=True
     )
     if failed:
-        raise SystemExit("Some speech could not be cached; rerun to retry missing files.")
+        raise SystemExit("Some cached speech failed verification; no retries attempted.")
 
 
 if __name__ == "__main__":
