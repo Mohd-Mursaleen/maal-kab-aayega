@@ -11,6 +11,8 @@ def isolated_environment(monkeypatch, tmp_path):
     monkeypatch.setenv("TTS_DISABLED", "1")
     monkeypatch.setenv("DEMO_TODAY", "2026-11-27")
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    monkeypatch.delenv("EDGE_TTS_FALLBACK", raising=False)
 
 
 @pytest.fixture

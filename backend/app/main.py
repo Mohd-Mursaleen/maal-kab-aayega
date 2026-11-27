@@ -15,7 +15,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Respon
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
-from . import db, handlers, samples, stt
+from . import db, handlers, samples, stt, tts
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIST = (BACKEND_DIR / os.getenv("FRONTEND_DIST", "../frontend/dist")).resolve()
@@ -114,6 +114,7 @@ def health() -> dict:
             "demo_mode": not bool(os.getenv("GROQ_API_KEY", "").strip()),
             "demo_today": db.today(conn),
             "version": VERSION,
+            "tts": tts.live_provider(),
         }
 
 

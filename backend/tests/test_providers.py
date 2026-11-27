@@ -448,11 +448,10 @@ def test_tts_disabled():
     assert tts.speak_hindi("Namaste") is None
 
 
-def test_tts_cached_by_text_and_voice(monkeypatch, tmp_path):
+def test_tts_edge_cache_uses_fixed_voice(monkeypatch, tmp_path):
     import edge_tts
 
     monkeypatch.setenv("TTS_DISABLED", "0")
-    monkeypatch.setenv("TTS_VOICE", "hi-IN-SwaraNeural")
     monkeypatch.setattr(tts, "TTS_DIR", tmp_path)
     calls = []
 
@@ -468,9 +467,9 @@ def test_tts_cached_by_text_and_voice(monkeypatch, tmp_path):
     assert first.startswith("/media/tts/")
     assert first == tts.speak_hindi("Namaste") and len(calls) == 1
     assert first == tts.speak_hindi("Namaste", timeout=0) and len(calls) == 1
-    monkeypatch.setenv("TTS_VOICE", "hi-IN-MadhurNeural")
-    assert tts.speak_hindi("Namaste") != first and len(calls) == 2
-    assert len(list(tmp_path.glob("*.mp3"))) == 2
+    assert first.endswith(tts.cache_path("Namaste", "edge").name)
+    assert calls == [("Namaste", "hi-IN-SwaraNeural")]
+    assert len(list(tmp_path.glob("*.mp3"))) == 1
 
 
 def test_tts_skips_uncached_text_when_turn_budget_is_spent(monkeypatch, tmp_path):

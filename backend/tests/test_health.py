@@ -18,6 +18,7 @@ def test_health_defaults_to_demo_mode(monkeypatch):
         "demo_mode": True,
         "demo_today": "2026-11-27",
         "version": "0.2.0",
+        "tts": "browser",
     }
 
 
@@ -34,6 +35,7 @@ def test_health_reads_environment(monkeypatch):
         "demo_mode": False,
         "demo_today": "2026-12-01",
         "version": "0.2.0",
+        "tts": "browser",
     }
 
 

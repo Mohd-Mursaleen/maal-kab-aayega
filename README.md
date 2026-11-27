@@ -143,9 +143,11 @@ set +a
 | Microphone transcription | The API asks you to use a sample clip. | Groq `whisper-large-v3`, with a Hindi and Roman Hinglish vocabulary prompt. |
 | Extraction | Always local rules. | Groq `openai/gpt-oss-120b`; failed, invalid or unclear results fall back to rules. |
 | PO updates | SQLite state machine, confirmation and alerts. | Same state machine. |
-| Bot speech | Prebuilt MP3 cache, then lazy edge-tts for other text, then browser speech fallback. | Same speech path. |
+| Bot speech | Bundled Sarvam MP3s, then edge-tts for other text, then browser speech. | Bundled MP3s first; uncached replies use Sarvam when `SARVAM_API_KEY` is set, then edge-tts, then browser speech. |
 
 Browser autoplay rules can require a tap. Hindi browser speech depends on the voices installed on the device. Replies remain readable if audio is unavailable.
+
+Hindi voice is Sarvam Bulbul v4-flash, with persona voices per character: Ritu for every bot reply and manager alert, Kabir for Sharma, Mahesh for Gupta, Anand for Patel and Tarun for the store keeper. All demo speech clips are pre-generated and included in the repository; the unclear-audio sample remains a noise clip. Bundled replies work without a key or a speech service. Live microphone replies reuse a bundled clip when the text matches; other replies use Sarvam when its key is set, then edge-tts, then the browser voice. Sarvam is a hosted API with free credits: credit exhaustion, pricing changes, rate limits and outages can affect live synthesis.
 
 ## Architecture
 
@@ -157,12 +159,12 @@ Browser WhatsApp-style UI
                 always rule-based without a key
   -> PO state machine: SQLite
   -> Reply text
-  -> TTS: edge-tts hi-IN-SwaraNeural
-          prebuilt MP3 cache, lazy cache for new text
+  -> TTS: bundled Sarvam Bulbul v4-flash MP3 cache
+          Sarvam for new text when configured, then edge-tts hi-IN-SwaraNeural
   -> Browser playback, with speechSynthesis fallback
 ```
 
-TTS runs after the database transaction. Cache misses share a six-second synthesis budget per turn, including turns that produce manager alerts. Cache hits need no speech service request.
+TTS runs after the database transaction. Cache misses share a six-second synthesis budget per turn, including turns that produce manager alerts. Cache hits need no speech service request. Sarvam rate limits retry at most twice with backoff within that budget. Generated WAVs become 64 kbps mono MP3s through ffmpeg; without ffmpeg, live Sarvam audio is cached and served as WAV. `/api/health` reports `tts` as `sarvam`, `edge` or `browser` for the configured live synthesis path, independently of bundled clips.
 
 File layout:
 
@@ -175,6 +177,7 @@ File layout:
 - `backend/media/samples/`: bundled clips and ordered manifest.
 - `backend/media/tts/`: bundled bot speech and any later cached replies.
 - `backend/scripts/prebuild_tts.py`: replays the no-key demo in a temporary database and builds the speech cache.
+- `backend/scripts/gen_samples_sarvam.py`: regenerates character voice notes and verifies their duration and volume, preserving the noise clip.
 - `backend/tests/`: isolated backend tests with speech generation disabled.
 - `frontend/src/`: React phones, sample sheet, recording, audio playback and PO board.
 - `scripts/` and `.github/workflows/ci.yml`: smoke checks, manual live checks and CI.
@@ -188,7 +191,8 @@ These are all the variables in `.env.example`. None is required for the bundled 
 | `GROQ_API_KEY` | Empty | Enables live microphone transcription and LLM extraction. Replace the example placeholder with a real key. | Optional; required for live mode. |
 | `GROQ_LLM_MODEL` | `openai/gpt-oss-120b` | Groq JSON extraction model; requests have an eight-second timeout. | Optional. |
 | `GROQ_STT_MODEL` | `whisper-large-v3` | Groq speech-to-text model; requests have a 60-second timeout. | Optional. |
-| `TTS_VOICE` | `hi-IN-SwaraNeural` | edge-tts voice. The bundled cache uses this voice; another voice creates separate cache entries. | Optional. |
+| `SARVAM_API_KEY` | Empty | Enables Sarvam Bulbul v4-flash for uncached Hindi replies. Bundled demo clips need no key. | Optional; Compose forwards it. |
+| `EDGE_TTS_FALLBACK` | `1` | Set to `0` to disable the optional edge-tts fallback (`hi-IN-SwaraNeural`). Bundled clips and configured Sarvam remain available. | Optional native override. |
 | `TTS_DISABLED` | `0` | Set to `1` to skip backend TTS, including cache lookup. Browser speech fallback remains available. Tests set this to `1`. | Optional. |
 | `DEMO_TODAY` | `2026-11-27` | Business date on initial seed and reset. Simulate tomorrow advances the stored date. | Optional; Compose forwards it. |
 | `PORT` | `3000` in the example | Documents the port. The app does not read this setting; Compose exposes 3000 and native uvicorn uses `--port`. | Optional. |
@@ -200,6 +204,7 @@ These are all the variables in `.env.example`. None is required for the bundled 
 | --- | --- | --- |
 | Groq Whisper | Live Hindi and Hinglish transcription. | A free tier is available with request and audio limits. Service outages and rate limits can fail live transcription; the API returns an error and sample clips remain available. See [Groq's limits](https://console.groq.com/docs/rate-limits). |
 | Groq LLM | Live structured PO extraction. | The listed free-tier limit for `openai/gpt-oss-120b` is 8,000 tokens per minute. Bursts can exceed it. Rate limits, invalid output and request failures fall back to local rules. Limits can change; check [Groq's current table](https://console.groq.com/docs/rate-limits). |
+| Sarvam Bulbul v4-flash | Hindi bot speech and persona voices in bundled samples. | Hosted API with free credits; future cost and availability are not guaranteed. Bundled clips need no API; live failures fall back to edge-tts, then browser speech. |
 | edge-tts | Hindi bot speech through a free Microsoft endpoint. | This is an unofficial client, so the endpoint could change or stop working. Prebuilt replies need no endpoint; other failures fall back to browser speech. |
 | SQLite | Local PO and conversation state. | One database and short serialized transactions suit this demo. There is no multi-instance coordination or production backup setup. Docker keeps the database in a named volume. |
 | React | Phone UI and PO board. | Needs a modern browser. Microphone APIs, codecs, autoplay and installed Hindi voices vary by browser. Samples and visible transcripts keep the walkthrough usable. |
@@ -207,7 +212,7 @@ These are all the variables in `.env.example`. None is required for the bundled 
 
 ## Tests
 
-The backend suite has 360 tests, including regressions for PO selection, supplier ETA wording, pending bills across simulated dates and the shared TTS timeout. Tests isolate SQLite, remove the API key and keep `TTS_DISABLED=1`.
+The backend suite covers PO selection, supplier ETA wording, pending bills across simulated dates, the shared TTS timeout and Sarvam synthesis, caching and fallbacks. Tests isolate SQLite, remove API keys and keep `TTS_DISABLED=1` except for mocked provider checks.
 
 ```sh
 cd backend
@@ -232,13 +237,17 @@ It starts a temporary server on port 3011, uploads nine real audio clips, prints
 
 CI runs `docker compose up -d --build` with no `.env` and executes the smoke flow on every push and pull request. A separate job runs pytest.
 
-To rebuild the bundled bot speech from the repository root:
+To rebuild bundled speech from the repository root, load a real `SARVAM_API_KEY` from `.env` and install ffmpeg with ffprobe:
 
 ```sh
+set -a
+. ./.env
+set +a
+backend/.venv/bin/python backend/scripts/gen_samples_sarvam.py
 backend/.venv/bin/python backend/scripts/prebuild_tts.py
 ```
 
-The script ignores any Groq key, uses a temporary database, captures the full manifest flow, the six-step presenter flow, corrections, PO selection, seeded introductions, pinned summaries and system texts, then synthesizes each distinct text. It needs network access only for missing speech files. Running it again reuses cached MP3s.
+The sample script overwrites the 16 speech samples with their character personas, keeps `09_noise` unchanged, updates the manifest's voice IDs and checks that all 17 clips are audible and between 1 and 20 seconds. The bot script ignores any Groq key, uses a temporary database, captures the full manifest flow, the six-step presenter flow, corrections, PO selection, seeded introductions, pinned summaries and system texts, then synthesizes each distinct text with the bot persona and a 30-second timeout. Both scripts require Sarvam and ffmpeg; they do not substitute edge speech. Bot prebuilding needs network access only for missing cache entries and reuses existing MP3s.
 
 ## What is not built
 

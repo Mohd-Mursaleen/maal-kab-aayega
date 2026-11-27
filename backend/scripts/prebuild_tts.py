@@ -1,6 +1,7 @@
-"""Replay the keyless demo and cache its bot speech. Run with backend/.venv/bin/python."""
+"""Replay the no-Groq demo and cache Sarvam bot speech. Requires SARVAM_API_KEY."""
 
 import os
+import shutil
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -86,15 +87,22 @@ def collect_demo_texts():
 
 
 def main():
+    if not os.getenv("SARVAM_API_KEY", "").strip():
+        raise SystemExit("Load SARVAM_API_KEY before prebuilding bot speech.")
+    if not shutil.which("ffmpeg"):
+        raise SystemExit("Prebuilding bundled MP3s requires ffmpeg.")
     texts = collect_demo_texts()
     before = set(tts.TTS_DIR.glob("*.mp3"))
     failed = []
-    # Always build the default shipped voice, regardless of the caller's settings.
-    with patch.dict(os.environ, {"TTS_DISABLED": "0", "TTS_VOICE": "hi-IN-SwaraNeural"}):
+    characters = 0
+    # Refuse edge fallback so every bundled file has the intended Sarvam persona.
+    with patch.dict(os.environ, {"TTS_DISABLED": "0", "EDGE_TTS_FALLBACK": "0"}):
         for index, text in enumerate(texts, 1):
+            if not tts.cache_path(text, tts.SPEAKERS["bot"]).is_file():
+                characters += len(tts.comma_quantities(text))
             # Offline prebuilding can wait for long summaries; interactive turns
             # retain the default six-second shared budget in handlers.py.
-            audio_url = tts.speak_hindi(text, timeout=30)
+            audio_url = tts.speak_hindi(text, timeout=30, speaker="bot")
             print(f"TTS {index}/{len(texts)}: {audio_url or 'FAILED'}", flush=True)
             if not audio_url:
                 failed.append(text)
@@ -102,7 +110,8 @@ def main():
     size = sum(file.stat().st_size for file in files)
     print(
         f"Cache: {len(files)} MP3s, {size:,} bytes ({size / 1_000_000:.2f} MB); "
-        f"{len(set(files) - before)} new files; {len(failed)} failures.", flush=True
+        f"{len(set(files) - before)} new files; {len(failed)} failures; "
+        f"{characters:,} Sarvam text characters (excluding retries).", flush=True
     )
     if failed:
         raise SystemExit("Some speech could not be cached; rerun to retry missing files.")
