@@ -136,5 +136,7 @@ def extract_with_fallback(transcript: str, context: dict) -> dict:
         return _validate(candidate, rule, context)
     except Exception as exc:
         # Avoid logging request headers, transcripts, or credentials on provider errors.
-        log.warning("Groq extraction failed (%s); using rules", type(exc).__name__)
+        status = getattr(getattr(exc, "response", None), "status_code", "")
+        detail = getattr(getattr(exc, "response", None), "text", "")[:200]
+        log.warning("Groq extraction failed (%s %s %s); using rules", type(exc).__name__, status, detail)
         return rule

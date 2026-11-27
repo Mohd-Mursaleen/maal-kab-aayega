@@ -2,7 +2,7 @@
 
 Factories in India chase purchase orders on WhatsApp through supplier voice notes in Hindi/Hinglish. Maal Kab Aayega listens to those voice notes, updates PO status, confirms back by voice, and answers the store keeper's spoken questions.
 
-The FastAPI backend tracks supplier updates, confirmations, delays, vehicles, invoices and receipts in SQLite. The React UI is still the scaffold. Every sample works without an API key, using deterministic Hindi/Hinglish extraction.
+The FastAPI backend tracks supplier updates, confirmations, delays, vehicles, invoices and receipts in SQLite. The React frontend presents two WhatsApp-style phones and a live, read-only PO board. Every sample works without an API key, using deterministic Hindi/Hinglish extraction.
 
 Run: `docker compose up`, then open http://localhost:3000.
 
@@ -23,6 +23,14 @@ Run: `docker compose up`, then open http://localhost:3000.
 The backend serves a minimal product page if the frontend has not been built yet.
 
 Native backend: `cd backend && .venv/bin/uvicorn app.main:app --port 3000`. Data seeds on first startup. Sample audio files will be generated later; missing MP3s do not prevent sample transcripts from working.
+
+Build the frontend first: `cd frontend && npm ci && npm run build`. Then run the native backend and open http://localhost:3000; FastAPI serves `frontend/dist`. For frontend development, `cd frontend && npm run dev` proxies API and media requests to the backend on port 3000.
+
+At desktop widths of 1100px or more, the supplier phone, factory phone and PO board sit side by side. Smaller screens switch between Supplier, Factory and PO board tabs. Open Sharma Fasteners, choose Samples, and send Supplier update → Confirm (haan) → Vehicle + bill. Open Maal Kab Aayega on the factory phone to ask “Aaj kaunsa maal?”, or Purchase Manager to see the expandable pinned summary and alerts. State and open chats refresh every two seconds. Reset demo restores the seed in one click; Simulate tomorrow advances the business date.
+
+Hold the microphone with a mouse and release to send; on touch screens or with the keyboard, tap once to start and again to send. Recording stops automatically at three minutes. The browser chooses supported Opus/WebM, WebM, MP4 (Safari), or Ogg. Microphone access needs localhost or HTTPS and browser permission. Without a Groq key, recordings still work locally but the API directs you to sample clips. Samples insert a voice bubble immediately; missing MP3s show “clip missing” when played and still send their transcripts. The small keyboard button reveals the optional text fallback.
+
+Bot replies play their audio when available, with Hindi browser speech as fallback. New replies autoplay once after an interaction; browser autoplay restrictions are handled quietly. Hindi speech quality and availability depend on installed browser/OS voices. The waveform and duration are illustrative until audio metadata is available; browser speech uses an estimated duration. Per-reply API latency appears below new bot replies for the current page session. Frontend work does not change backend behavior.
 
 API (JSON errors use `{"error":"message"}`):
 
