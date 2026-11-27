@@ -82,15 +82,14 @@ function SamplesSheet({ samples, onClose, onSend, busy, error, onRetry }) {
     document.addEventListener('keydown', onKey)
     return () => { document.removeEventListener('keydown', onKey); previous?.focus() }
   }, [onClose])
-  const sorted = [...samples].sort((a, b) => (Number(a.step) || 999) - (Number(b.step) || 999) || a.id.localeCompare(b.id))
   return <div className="sheet-layer">
     <button className="sheet-scrim" aria-label="Close samples" onClick={onClose} tabIndex={-1} />
     <section ref={sheet} className="samples-sheet" role="dialog" aria-modal="true" aria-label="Sample voice clips">
       <div className="sheet-handle" />
       <header className="sheet-header"><div><h3>Sample voice clips</h3><p>Ek clip bhejein. Bot khud samajh lega.</p></div><button className="icon-button" aria-label="Close samples" onClick={onClose}><Icon name="close" /></button></header>
       <div className="sample-list">
-        {error ? <div className="empty-note">Samples load nahi hue. <button aria-label="Reload sample clips" onClick={onRetry}>Try again</button></div> : !sorted.length && <p className="empty-note">Is chat ke liye sample nahi hai. Mic se poochiye.</p>}
-        {sorted.map((sample) => <article className="sample-row" key={sample.id}>
+        {error ? <div className="empty-note">Samples load nahi hue. <button aria-label="Reload sample clips" onClick={onRetry}>Try again</button></div> : !samples.length && <p className="empty-note">Is chat ke liye sample nahi hai. Mic se poochiye.</p>}
+        {samples.map((sample) => <article className="sample-row" key={sample.id}>
           <div className="sample-title"><span className={`step-badge ${sample.step === 'extra' ? 'step-extra' : ''}`}>{sample.step === 'extra' ? '+' : sample.step}</span><strong>{sample.label}</strong></div>
           <p>{sample.transcript || '(Unclear audio · retry ka demo)'}</p>
           <div className="sample-actions"><VoiceNote preview message={{ ...sample, sender: 'user', audio_url: sampleUrl(sample), text: sample.transcript }} /><button className="sample-send" disabled={busy} aria-label={`Send sample: ${sample.label}`} onClick={() => { stopAudio(); onSend({ sample }); onClose() }}>Send <Icon name="send" size={14} /></button></div>

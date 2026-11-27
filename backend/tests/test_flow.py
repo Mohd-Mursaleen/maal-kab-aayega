@@ -91,7 +91,7 @@ def test_full_demo(client):
     result = voice(client, "gupta", "05_gupta_delay")
     assert "Monday" in replies(result) and "Sahi hai" in replies(result)
     assert board(client)[451]["lines"][0]["status"] == "pending"
-    result = text(client, "gupta", "haan")
+    result = voice(client, "gupta", "05b_gupta_yes")
     coil = board(client)[451]["lines"][0]
     assert (coil["status"], coil["dispatch_date"]) == ("delayed", "2026-11-30")
     # Nov 30 - Nov 27 = THREE calendar days, per the specified arithmetic.
@@ -154,7 +154,7 @@ def test_no_without_correction_clears_pending(client):
 
 @pytest.mark.parametrize(
     "selection,number",
-    [("451", 451), ("PO 451", 451), ("pehla", 451), ("doosra", 452), ("second", 452)],
+    [("451", 451), ("451 wala.", 451), ("451 waala.", 451), ("PO 451", 451), ("pehla", 451), ("doosra", 452), ("second", 452)],
 )
 def test_which_po_resolution(client, selection, number):
     voice(client, "gupta", "07_no_po")
@@ -171,7 +171,7 @@ def test_which_po_resolution(client, selection, number):
 def test_two_pos_apply_atomically_with_independent_details(client):
     voice(client, "patel", "08_two_pos")
     assert board(client)[455]["lines"][0]["dispatch_date"] is None
-    result = text(client, "patel", "haan")
+    result = voice(client, "patel", "08b_patel_yes")
     assert set(result["pos_changed"]) == {455, 456}
     first = board(client)[455]["lines"][0]
     second = board(client)[456]["lines"][0]
@@ -187,6 +187,78 @@ def test_two_pos_apply_atomically_with_independent_details(client):
     )
     assert first["invoice_note"] is None
     assert second["invoice_note"] == "kal" and second["invoice_status"] == "pending"
+
+
+def test_pick_sample_reads_back_stored_update_before_confirmation(client):
+    voice(client, "gupta", "07_no_po")
+    result = voice(client, "gupta", "07b_gupta_pick")
+    assert replies(result) == "PO 451: 2 ton coil kal (due 27 se late). Sahi hai?"
+    assert result["pos_changed"] == []
+    assert board(client)[451]["lines"][0]["dispatch_date"] is None
+    assert pending("gupta")["kind"] == "confirm"
+    voice(client, "gupta", "05b_gupta_yes")
+    assert board(client)[451]["lines"][0]["dispatch_date"] == "2026-11-28"
+    assert board(client)[452]["lines"][0]["dispatch_date"] is None
+
+
+@pytest.mark.parametrize("corrected", [False, True])
+def test_supplier_eta_names_supplier_and_vehicle_once(client, corrected):
+    voice(client, "sharma", "01_sharma_update")
+    if corrected:
+        voice(client, "sharma", "02b_sharma_no")
+    voice(client, "sharma", "02_sharma_yes")
+    voice(client, "sharma", "03_sharma_vehicle")
+    quantity = 3000 if corrected else 5000
+    assert replies(voice(client, "store", "04b_store_sharma")) == (
+        f"Sharma Fasteners: {quantity} nut kal subah, gaadi MH12 AB 4521. "
+        "2000 washer parso, late."
+    )
+    today = replies(voice(client, "store", "04_store_today"))
+    assert today.count("Sharma Fasteners ke") == 2
+    assert today.count("MH12 AB 4521") == 2
+
+
+def test_supplier_eta_groups_multiple_pos_from_same_supplier(client):
+    voice(client, "patel", "08_two_pos")
+    voice(client, "patel", "08b_patel_yes")
+    assert replies(text(client, "store", "When will Patel arrive?")) == (
+        "Patel Packaging: 800 carton tomorrow, vehicle GJ05 AB 1234. "
+        "300 carton day after tomorrow."
+    )
+
+
+@pytest.mark.parametrize("status", ["pending", "dispatched", "delayed", "received"])
+def test_simulation_keeps_all_pending_bills_across_dates_and_statuses(client, status):
+    initial = client.get("/api/state").json()
+    expected = "Bill pending: 451, 448, 455, 452, 456"
+    assert initial["pinned"]["text"].splitlines()[-1] == expected
+    with db.get_conn() as conn:
+        conn.execute("UPDATE po_lines SET status=?", (status,))
+        # A single pending line is enough, including after receiving all goods.
+        conn.execute("UPDATE po_lines SET invoice_status='sent' WHERE po_number=448 AND item='nut 6x6'")
+    state = client.post("/api/demo/simulate-tomorrow").json()
+    assert state["pinned"]["text"].splitlines()[-1] == expected
+    assert state["pinned"]["id"] == initial["pinned"]["id"]
+    assert all(str(number) in replies(voice(client, "store", "04c_store_bill"))
+               for number in (451, 448, 455, 452, 456))
+
+
+def test_tts_replies_share_six_second_budget(client, monkeypatch):
+    sharma_confirmed(client)
+    clock = [0.0]
+    budgets = []
+    monkeypatch.setattr(handlers, "perf_counter", lambda: clock[0])
+
+    def slow_speech(value, *, timeout):
+        budgets.append(timeout)
+        clock[0] += timeout
+        return None
+
+    monkeypatch.setattr(handlers.tts, "speak_hindi", slow_speech)
+    result = handlers.handle_turn("sharma", "Sir, washer ab 30 ko jayega.")
+    assert len(result["bot_messages"]) >= 3
+    assert budgets == [6.0] + [0.0] * (len(budgets) - 1)
+    assert result["latency_ms"] == 6000
 
 
 def test_low_confidence_keeps_po_and_pending_unchanged(client):

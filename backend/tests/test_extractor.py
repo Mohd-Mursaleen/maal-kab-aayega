@@ -13,9 +13,12 @@ SAMPLE_INTENTS = {
     "04c_store_bill": "question_invoice_pending",
     "04d_store_received": "received",
     "05_gupta_delay": "delay",
+    "05b_gupta_yes": "confirm_yes",
     "06_offtopic": "off_topic",
     "07_no_po": "supplier_update",
+    "07b_gupta_pick": "supplier_update",
     "08_two_pos": "supplier_update",
+    "08b_patel_yes": "confirm_yes",
     "09_noise": "unclear",
     "10_sharma_conflict": "delay",
 }
@@ -23,7 +26,8 @@ SAMPLE_INTENTS = {
 
 @pytest.mark.parametrize("sample", all_samples(), ids=lambda sample: sample["id"])
 def test_every_manifest_transcript(sample, context):
-    result = extract(sample["transcript"], context(sample["chat_id"]))
+    waiting = {"kind": "which_po"} if sample["id"] == "07b_gupta_pick" else None
+    result = extract(sample["transcript"], context(sample["chat_id"], waiting))
     assert result["intent"] == SAMPLE_INTENTS[sample["id"]]
     assert result["raw"] == sample["transcript"]
     assert 0 <= result["confidence"] <= 1
@@ -204,12 +208,19 @@ def test_english_invoice_promise_is_pending(context):
     )
 
 
-@pytest.mark.parametrize("text", ["451", "PO 451", "pehla", "doosra", "second"])
+@pytest.mark.parametrize("text", ["451", "451 wala.", "451 waala.", "PO 451", "pehla", "doosra", "second"])
 def test_pending_po_resolution(text, context):
     assert (
         extract(text, context("gupta", {"kind": "which_po"}))["intent"]
         == "supplier_update"
     )
+
+
+@pytest.mark.parametrize("selection", ["451", "451 wala.", "451 waala."])
+def test_bare_po_choice_extracts_number_without_quantity(selection, context):
+    result = extract(selection, context("gupta", {"kind": "which_po"}))
+    assert result["po_number"] == 451
+    assert result["items"] == [] and result["received_qty"] is None
 
 
 @pytest.mark.parametrize(

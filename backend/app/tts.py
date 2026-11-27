@@ -11,7 +11,7 @@ from .db import BACKEND_DIR
 TTS_DIR = BACKEND_DIR / "media/tts"
 
 
-def speak_hindi(text: str) -> str | None:
+def speak_hindi(text: str, *, timeout: float = 6) -> str | None:
     if os.getenv("TTS_DISABLED") == "1":
         return None
     voice = os.getenv("TTS_VOICE", "hi-IN-SwaraNeural")
@@ -20,6 +20,8 @@ def speak_hindi(text: str) -> str | None:
     temporary = None
     try:
         if not path.exists():
+            if timeout <= 0:
+                return None
             import edge_tts
 
             TTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -30,7 +32,8 @@ def speak_hindi(text: str) -> str | None:
 
             async def generate():
                 await asyncio.wait_for(
-                    edge_tts.Communicate(text, voice).save(str(temporary)), timeout=15
+                    edge_tts.Communicate(text, voice).save(str(temporary)),
+                    timeout=timeout,
                 )
 
             asyncio.run(generate())

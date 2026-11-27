@@ -8,5 +8,3 @@
 **/.venv
 **/.pytest_cache
 backend/data/*.db
-backend/media/tts/*
-!backend/media/tts/.gitkeep

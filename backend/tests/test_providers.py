@@ -467,9 +467,24 @@ def test_tts_cached_by_text_and_voice(monkeypatch, tmp_path):
     first = tts.speak_hindi("Namaste")
     assert first.startswith("/media/tts/")
     assert first == tts.speak_hindi("Namaste") and len(calls) == 1
+    assert first == tts.speak_hindi("Namaste", timeout=0) and len(calls) == 1
     monkeypatch.setenv("TTS_VOICE", "hi-IN-MadhurNeural")
     assert tts.speak_hindi("Namaste") != first and len(calls) == 2
     assert len(list(tmp_path.glob("*.mp3"))) == 2
+
+
+def test_tts_skips_uncached_text_when_turn_budget_is_spent(monkeypatch, tmp_path):
+    import edge_tts
+
+    monkeypatch.setenv("TTS_DISABLED", "0")
+    monkeypatch.setattr(tts, "TTS_DIR", tmp_path)
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("No speech request after the turn budget is spent")
+
+    monkeypatch.setattr(edge_tts, "Communicate", unexpected)
+    assert tts.speak_hindi("Namaste", timeout=0) is None
+    assert not list(tmp_path.iterdir())
 
 
 def test_tts_timeout_is_safe_and_cleans_partial_file(monkeypatch, tmp_path):
@@ -486,7 +501,7 @@ def test_tts_timeout_is_safe_and_cleans_partial_file(monkeypatch, tmp_path):
             Path(path).write_bytes(b"partial")
 
     async def timeout(coroutine, timeout):
-        assert timeout == 15
+        assert timeout == 6
         coroutine.close()
         raise TimeoutError()
 

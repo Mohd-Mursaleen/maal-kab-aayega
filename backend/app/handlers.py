@@ -24,7 +24,17 @@ def reply(conn, chat_id, text, *, kind="text", meta=None):
 
 def refresh_summary(conn):
     today = db.today(conn)
-    due, delayed, invoices = [], [], []
+    due, delayed = [], []
+    # Bills remain pending across dates and receipt/dispatch status changes.
+    invoices = [
+        str(po["po_number"])
+        for po in db.query(
+            conn,
+            "SELECT po_number FROM pos p WHERE EXISTS "
+            "(SELECT 1 FROM po_lines l WHERE l.po_number=p.po_number "
+            "AND l.invoice_status='pending') ORDER BY p.due_date,p.po_number",
+        )
+    ]
     for po in db.board(conn):
         for line in po["lines"]:
             label = f"PO {po['po_number']} {po['supplier']} {item_name(line['item'])}"
@@ -34,8 +44,6 @@ def refresh_summary(conn):
                 )
             if line["status"] == "delayed":
                 delayed.append(label)
-        if any(line["invoice_status"] == "pending" for line in po["lines"]):
-            invoices.append(str(po["po_number"]))
     text = (
         f"Aaj ({today})\nDue aaj: {', '.join(due) or 'koi nahi'}\n"
         f"Delayed: {', '.join(delayed) or 'koi nahi'}\nBill pending: {', '.join(invoices) or 'koi nahi'}"
@@ -104,6 +112,7 @@ def answer_question(conn, extraction):
                 else "Abhi koi dispatch date nahi mili."
             )
     parts, orders = [], set()
+    named_suppliers, named_vehicles = set(), set()
     limit = (date.fromisoformat(today) + timedelta(days=2)).isoformat()
     for po in selected:
         for line in po["lines"]:
@@ -113,14 +122,28 @@ def answer_question(conn, extraction):
             if intent == "question_today" and when > limit and line["due_date"] > today:
                 continue
             orders.add(po["po_number"])
-            label = f"{po['supplier']} {'has' if english else 'ke'} {item_quantity(line['qty'], line)}"
-            if line["status"] == "delayed":
-                label += " late,"
-            label += " " + _eta(line, today, english)
-            if line["vehicle_number"]:
+            if intent == "question_supplier_eta":
+                label = (
+                    f"{po['supplier']}: "
+                    if po["supplier"] not in named_suppliers else ""
+                )
+                named_suppliers.add(po["supplier"])
+                label += item_quantity(line["qty"], line) + " " + _eta(line, today, english)
+                if line["status"] == "delayed":
+                    label += ", late"
+            else:
+                label = f"{po['supplier']} {'has' if english else 'ke'} {item_quantity(line['qty'], line)}"
+                if line["status"] == "delayed":
+                    label += " late,"
+                label += " " + _eta(line, today, english)
+            vehicle = (po["supplier"], line["vehicle_number"])
+            if line["vehicle_number"] and (
+                intent != "question_supplier_eta" or vehicle not in named_vehicles
+            ):
                 label += (
                     f", {'vehicle' if english else 'gaadi'} {line['vehicle_number']}"
                 )
+                named_vehicles.add(vehicle)
             parts.append(label + ".")
     if not parts:
         return (
@@ -659,8 +682,11 @@ def handle_turn(
         if changed:
             refresh_summary(conn)
     # Network TTS runs after the transaction, so other chats can read/write meanwhile.
+    tts_deadline = perf_counter() + 6
     for message in messages:
-        audio = tts.speak_hindi(message["text"])
+        audio = tts.speak_hindi(
+            message["text"], timeout=max(0, tts_deadline - perf_counter())
+        )
         if audio:
             message["audio_url"] = audio
             if message["kind"] == "text" and message["meta_json"] == "{}":

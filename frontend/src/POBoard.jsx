@@ -5,7 +5,7 @@ function POLine({ line, today, flash }) {
   return <div className={`po-line ${flash ? 'line-changed' : ''}`}>
     <div className="po-line-title"><div><strong>{line.item}</strong><span>{formatNumber(line.qty)} {line.unit}</span></div><span className={`status-chip status-${line.status}`}><i />{line.status}</span></div>
     <div className="po-line-details"><span><Icon name="truck" size={15} />Dispatch <strong title={line.dispatch_date || 'Not confirmed'}>{relativeDate(line.dispatch_date, today)}</strong>{line.eta_note && <span>{line.eta_note}</span>}</span>{line.vehicle_number && <span className="vehicle-number">{line.vehicle_number}</span>}</div>
-    <div className="po-line-footer"><span className={`invoice-chip invoice-${line.invoice_status}`}>Bill {line.invoice_status === 'sent' ? 'received' : 'pending'}{line.invoice_note ? ` · ${line.invoice_note}` : ''}</span>{line.short_qty > 0 && <span className="short-qty">{formatNumber(line.short_qty)} {line.unit} short</span>}{line.status === 'received' && <span className="received-qty">Received {formatNumber(line.received_qty)}</span>}</div>
+    <div className="po-line-footer"><span className={`invoice-chip invoice-${line.invoice_status}`}>Bill {line.invoice_status === 'sent' ? 'received' : 'pending'}{line.invoice_note ? ` · ${line.invoice_note}` : ''}</span>{line.short_qty > 0 && <span className="short-qty">{formatNumber(line.short_qty)} {line.unit !== 'pcs' ? `${line.unit} ` : ''}short</span>}{line.status === 'received' && <span className="received-qty">Received {formatNumber(line.received_qty)}</span>}</div>
   </div>
 }
 

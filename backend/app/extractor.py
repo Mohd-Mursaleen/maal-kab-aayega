@@ -233,6 +233,9 @@ def extract(transcript: str, context: dict | None = None, **kwargs) -> dict:
     }
     po_matches = list(PO_RE.finditer(text))
     explicit = [int(m.group(1)) for m in po_matches]
+    choice = re.fullmatch(r"(\d{3,6})(?:\s+(?:wala|waala))?", text)
+    if pending.get("kind") == "which_po" and choice:
+        explicit = [int(choice.group(1))]
     entity_pos = (
         [po for po in pos if po["po_number"] == explicit[0]]
         if len(explicit) == 1

@@ -1,76 +1,247 @@
 # Maal Kab Aayega
 
-Factories in India chase purchase orders on WhatsApp through supplier voice notes in Hindi/Hinglish. Maal Kab Aayega listens to those voice notes, updates PO status, confirms back by voice, and answers the store keeper's spoken questions.
+Factory PO tracking from Hindi and Hinglish WhatsApp voice notes. Built for the Wispr x Scaler hackathon (theme: India runs on voice).
 
-The FastAPI backend tracks supplier updates, confirmations, delays, vehicles, invoices and receipts in SQLite. The React frontend presents two WhatsApp-style phones and a live, read-only PO board. Every sample works without an API key, using deterministic Hindi/Hinglish extraction.
+## The problem
 
-Run: `docker compose up`, then open http://localhost:3000.
+Factories chase purchase orders on WhatsApp.\
+Suppliers send Hindi and Hinglish voice notes.\
+Nobody types those updates into Excel or an ERP, so the store keeper never knows what is coming.
 
-`.env` is optional. The app starts without secret keys and runs in demo mode by default. See `.env.example` for available settings.
+## Why voice
 
-| Variable | Default | Purpose |
+Suppliers are on trucks and shop floors. They will not stop to type a structured update. Voice notes are already how they work.
+
+The factory should be able to speak a question, too. Asking “Sharma ka maal kab aayega?” is faster than opening a dashboard and finding the right order.
+
+## What the demo does
+
+The app shows a supplier phone, a factory phone and a PO board. Both phones start on their chat lists. Open a chat, choose Samples, and send the clips below. On smaller screens, use the Supplier, Factory and PO board tabs.
+
+Press Reset demo first. These are the actual replies from the no-key flow, starting on November 27, 2026. Send the clips in this order. The board changes after confirmation; a later conflicting date updates an already confirmed dispatch directly.
+
+### 1. Hear a supplier update
+
+Open Sharma Fasteners on the supplier phone. Send Supplier update (`01_sharma_update`). The bot reads back the quantities and dates before saving anything.
+
+> PO 448: 5000 nut kal subah, 2000 washer parso (due 28 se late). Sahi hai?
+
+### 2. Confirm the update
+
+In the same chat, send Confirm (haan) (`02_sharma_yes`).
+
+> Theek hai, save kar diya. Gaadi number aur bill kab bhejoge?
+
+The Purchase Manager chat on the factory phone also gets this alert:
+
+> Sharma Fasteners ka washer ek din late hai. Supplier ko call karun?
+
+### 3. Add the vehicle and bill promise
+
+In Sharma Fasteners, send Vehicle + bill (`03_sharma_vehicle`). Both PO lines now show the vehicle. The bill stays pending because a promise to send it is not an invoice.
+
+> Gaadi MH12 AB 4521 note kar li, bill shaam ko. Dhanyavaad.
+
+### 4. Ask the store keeper's questions
+
+Open Maal Kab Aayega on the factory phone. Send Aaj kaunsa maal? (`04_store_today`). This answer includes overdue goods and arrivals through the day after tomorrow.
+
+> Teen order. Gupta Steel ke 2 ton coil aaj. Sharma Fasteners ke 5000 nut kal subah, gaadi MH12 AB 4521. Sharma Fasteners ke 2000 washer late, parso, gaadi MH12 AB 4521. Patel Packaging ke 800 carton parso.
+
+Send Sharma ka maal? (`04b_store_sharma`).
+
+> Sharma Fasteners: 5000 nut kal subah, gaadi MH12 AB 4521. 2000 washer parso, late.
+
+Send Bill pending? (`04c_store_bill`).
+
+> PO 451 (Gupta), PO 448 (Sharma), PO 455 (Patel), PO 452 (Gupta), PO 456 (Patel) ka bill pending hai.
+
+### 5. Confirm a supplier delay
+
+Open Gupta Steel on the supplier phone. Send Coil delay (`05_gupta_delay`).
+
+> PO 451: 2 ton coil Monday ko (due 27 se late). Sahi hai?
+
+Send Confirm (haan) (`05b_gupta_yes`).
+
+> Theek hai, save kar diya. Gaadi number aur bill kab bhejoge?
+
+The Purchase Manager gets this alert. November 30 is three calendar days after November 27.
+
+> Gupta Steel ka coil teen din late hai, Monday ko line 2 ruk sakti hai. Supplier ko call karun?
+
+### 6. Record a short receipt
+
+In Maal Kab Aayega on the factory phone, send Maal aa gaya (`04d_store_received`). The board shows 4,800 received and a red “200 short” chip.
+
+> PO 448 ke 4800 nut receive. 200 nut short hai, Sharma ko bata doon?
+
+The Purchase Manager also gets:
+
+> PO 448 (Sharma Fasteners): 200 nut short receive hua.
+
+Press Simulate tomorrow to advance the business date to November 28. The manager's pinned summary changes its due and delayed lists. Its bill line stays `Bill pending: 451, 448, 455, 452, 456`, because nothing has been invoiced. A pending bill remains listed even after the goods arrive.
+
+### Failure cases handled
+
+Use Reset demo before trying an independent case.
+
+| Case | How to try it | What happens |
 | --- | --- | --- |
-| `GROQ_API_KEY` | Empty | Optional; enables Whisper transcription and LLM extraction. Failed/unclear LLM responses fall back to rules. |
-| `DEMO_TODAY` | `2026-11-27` | Initial/reset business day; persisted in SQLite and advanced by simulate-tomorrow. All business logic uses this date. |
-| `DB_PATH` | `backend/data/mka.db` | SQLite file; default is resolved from the backend directory, independent of working directory. |
-| `GROQ_LLM_MODEL` | `openai/gpt-oss-120b` | Groq JSON extraction model (8-second request timeout). |
-| `GROQ_STT_MODEL` | `whisper-large-v3` | Groq Hindi transcription model (60-second request timeout). |
-| `GROQ_STT_PROMPT` | Roman-script Hinglish examples | Optional override for the Whisper vocabulary and script prompt. |
-| `TTS_VOICE` | `hi-IN-SwaraNeural` | Lazy edge-tts voice; MP3s cached in `backend/media/tts/`. |
-| `TTS_DISABLED` | `0` | Set `1` to skip network speech synthesis; text and browser speech fallback still work. |
-| `PORT` | `3000` | Documents the default port for local tooling. Docker serves and exposes port 3000. |
-| `FRONTEND_DIST` | `../frontend/dist` | Frontend build directory, resolved relative to `backend/`. Native backend override; Docker uses the default. |
+| Unclear audio | Sharma: `09_noise` | “Awaaz saaf nahi aayi, ek baar phir bolna?” No PO change. |
+| Quantity correction | Sharma: `01_sharma_update`, then `02b_sharma_no` before confirming | “PO 448: 3000 nut kal subah, 2000 washer parso (due 28 se late). Sahi hai?” Another confirmation is required. |
+| Missing PO | Gupta: `07_no_po`, then `07b_gupta_pick` | “Kaunsa wala, 451 ya 452?” The spoken “451 wala.” restores the saved update and reads back “PO 451: 2 ton coil kal (due 27 se late). Sahi hai?” on a fresh demo. If an existing dispatch date conflicts, the conflict path applies. |
+| Conflicting date | Sharma: `01_sharma_update`, `02_sharma_yes`, then `10_sharma_conflict` | “Pehle 29 bola tha, ab 30. Note kar liya.” The date changes and the manager gets delay and date-change messages. |
+| Off-topic note | Sharma: `06_offtopic` | “Message purchase manager ko bhej diya.” The manager receives “Sharma Fasteners: Sir, payment kab aayega?” |
+| Two POs in one note | Patel: `08_two_pos`, then `08b_patel_yes` | “PO 455: 800 carton kal; PO 456: 300 carton parso. Sahi hai?” Confirmation saves both POs with their own dates, vehicle and bill details. |
+| Short receipt | Follow the six steps above | The bot records 4,800 against 5,000, shows the 200 shortage and alerts the manager. |
+| Microphone blocked | Deny the browser's microphone permission | The chat explains how to allow the mic and keeps sample clips available. The keyboard button offers a text fallback. |
 
-The backend serves a minimal product page if the frontend has not been built yet.
+The “call” and “notify” questions are prompts. This demo does not place calls or send supplier notifications outside the web app.
 
-## Live mode vs demo mode
+## Quick start
 
-Without `GROQ_API_KEY`, the app uses deterministic rules and sample manifest transcripts.
-With a key, microphone recordings use Groq Whisper large-v3 with a Roman-script Hinglish
-prompt, and extraction uses `openai/gpt-oss-120b` with low reasoning effort. Rules also
-understand common Devanagari words and Whisper spelling variants. Invalid, unclear or
-failed LLM extractions fall back to rules within an 8-second request timeout.
+From the repository root:
 
-The model's free tier allows 8000 tokens per minute. Bursts can exceed that limit;
-HTTP 429 responses fall back to rules automatically. Sample clips selected in the UI
-always use their manifest transcript for deterministic transcription, while microphone
-recordings use Whisper. The explicit API diagnostic option `live=1` can transcribe a
-sample's audio instead.
+```sh
+docker compose up
+```
 
-Run `bash scripts/live_check.sh` manually to test nine real MP3 uploads against Groq.
-It loads the root `.env` without printing it, starts port 3011 with a temporary database,
-disables TTS, spaces uploads by eight seconds, prints transcripts/intents/replies, and
-compares replies with a separate no-key replay before stopping the server. This check
-makes live API calls and is not part of CI.
+Open http://localhost:3000. No `.env` or API key is needed. The top badge reads exactly `demo mode (no API key)`. Bundled sample transcripts make the walkthrough repeatable, and bundled Hindi bot MP3s make the common replies immediate.
 
-Native backend: `cd backend && .venv/bin/uvicorn app.main:app --port 3000`. Data seeds on first startup. Sample MP3s are in `backend/media/samples/`; missing MP3s do not prevent sample transcripts from working.
+For live microphone transcription, copy `.env.example` to `.env`, replace the placeholder with your Groq key, then start Compose again. The badge reads `live: Whisper + LLM` when a key is present. Sample clips still use their saved transcripts; their extraction uses the live LLM when a key is configured.
 
-Build the frontend first: `cd frontend && npm ci && npm run build`. Then run the native backend and open http://localhost:3000; FastAPI serves `frontend/dist`. For frontend development, `cd frontend && npm run dev` proxies API and media requests to the backend on port 3000.
+Microphone recording needs localhost or HTTPS and browser permission. Hold the mic with a mouse and release to send. On touch screens or with the keyboard, tap to start and tap again to send. Recording stops at three minutes.
 
-At desktop widths of 1100px or more, the supplier phone, factory phone and PO board sit side by side. Smaller screens switch between Supplier, Factory and PO board tabs. Open Sharma Fasteners, choose Samples, and send Supplier update → Confirm (haan) → Vehicle + bill. Open Maal Kab Aayega on the factory phone to ask “Aaj kaunsa maal?”, or Purchase Manager to see the expandable pinned summary and alerts. State and open chats refresh every two seconds. Reset demo restores the seed in one click; Simulate tomorrow advances the business date.
+For native development, install Python 3.12+, Node.js compatible with the pinned Vite version, and ffmpeg with ffprobe. Then run:
 
-Hold the microphone with a mouse and release to send; on touch screens or with the keyboard, tap once to start and again to send. Recording stops automatically at three minutes. The browser chooses supported Opus/WebM, WebM, MP4 (Safari), or Ogg. Microphone access needs localhost or HTTPS and browser permission. Without a Groq key, recordings still work locally but the API directs you to sample clips. Samples insert a voice bubble immediately; missing MP3s show “clip missing” when played and still send their transcripts. The small keyboard button reveals the optional text fallback.
+```sh
+python3 -m venv backend/.venv
+backend/.venv/bin/python -m pip install -r backend/requirements.txt
+cd frontend
+npm ci
+npm run build
+cd ..
+backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 3000
+```
 
-Bot replies play their audio when available, with Hindi browser speech as fallback. New replies autoplay once after an interaction; browser autoplay restrictions are handled quietly. Hindi speech quality and availability depend on installed browser/OS voices. The waveform and duration are illustrative until audio metadata is available; browser speech uses an estimated duration. Per-reply API latency appears below new bot replies for the current page session. Frontend work does not change backend behavior.
+FastAPI serves `frontend/dist` at http://localhost:3000. In another terminal, `cd frontend && npm run dev` starts Vite with API and media proxies to port 3000.
 
-API (JSON errors use `{"error":"message"}`):
+The native backend reads environment variables, not the `.env` file itself. To use that file in your native shell before starting the backend:
 
-| Method / path | Result / input |
-| --- | --- |
-| `GET /api/health` | `ok`, `demo_mode`, persisted `demo_today`, `version` |
-| `GET /api/state` | Factory, demo date/mode, chats with last message/unread count, POs with lines, manager pinned summary |
-| `GET /api/pos` | PO board; lines include quantities, dates, status, vehicle, invoice note/status and receipt/shortage quantities |
-| `GET /api/chats/{id}/messages` | Messages oldest first; `meta_json` is a JSON-encoded string |
-| `POST /api/chats/{id}/voice` | Multipart: `sample_id` **or** `audio`; optional `transcript_override`. Returns `user_message`, `bot_messages`, `extraction`, `pos_changed`, `latency_ms`, `source` |
-| `POST /api/chats/{id}/text` | `{"text":"PO 448 ka maal kal niklega"}`; same response, `source=typed` |
-| `GET /api/samples` | Manifest with exact transcripts, filenames, steps, chat IDs and voices |
-| `POST /api/demo/reset` | Destructively restore the demo seed and clear pending conversations; return state |
-| `POST /api/demo/simulate-tomorrow` | Advance the stored business day, mark overdue lines, refresh summary; return state |
+```sh
+set -a
+. ./.env
+set +a
+```
 
-Example: `curl -X POST localhost:3000/api/chats/sharma/voice -F sample_id=01_sharma_update`, then confirm with `sample_id=02_sharma_yes`. Only confirmation persists a proposed dispatch (a conflicting date replaces an already confirmed date directly and alerts the manager). `bot_messages` includes replies in the originating chat **and** any generated manager alerts; use each message's `chat_id` to route it. Alert/pinned/system kinds retain their meaning; spoken replies have an optional `audio_url`. Media is served under `/media/`.
+## Demo mode vs live mode
 
-Live audio needs a Groq key, is capped at 25 MB and 180 seconds inclusive, and supports webm/ogg/mp4/m4a/mp3/wav. ffprobe/ffmpeg (included in Docker) validate compressed duration and convert recordings to mono 16 kHz WAV. WAV duration also works without ffmpeg. `sample_id` always uses the manifest unless `live=1`, a key and its audio file are all present. `transcript_override` works without a key, including without an attached recording.
+| Part | Demo mode, no key | Live mode, key configured |
+| --- | --- | --- |
+| Sample transcription | Transcript from `manifest.json` | Same saved transcript; the diagnostic API option `live=1` can send sample audio to Whisper. |
+| Microphone transcription | The API asks you to use a sample clip. | Groq `whisper-large-v3`, with a Hindi and Roman Hinglish vocabulary prompt. |
+| Extraction | Always local rules. | Groq `openai/gpt-oss-120b`; failed, invalid or unclear results fall back to rules. |
+| PO updates | SQLite state machine, confirmation and alerts. | Same state machine. |
+| Bot speech | Prebuilt MP3 cache, then lazy edge-tts for other text, then browser speech fallback. | Same speech path. |
 
-The seed contains POs 448, 451, 452, 455 and 456. Delay alerts count calendar days: November 27 → November 30 is **teen din** (three days). Unread is currently a count of non-pinned bot messages; no read-receipt API exists yet. User message timestamps use UTC wall time for display only.
+Browser autoplay rules can require a tap. Hindi browser speech depends on the voices installed on the device. Replies remain readable if audio is unavailable.
 
-Tests: `cd backend && PYTHONPATH=. .venv/bin/python -m pytest tests -q`. Tests isolate SQLite, disable TTS and remove the API key; provider behavior is tested with mocks. With the server running, `bash scripts/smoke.sh` resets the demo and verifies health, HTML, confirmation, vehicle capture and the storekeeper's answer. No jq required.
+## Architecture
+
+```text
+Browser WhatsApp-style UI
+  -> FastAPI
+  -> STT: Groq whisper-large-v3 or bundled sample transcript
+  -> Extractor: Groq openai/gpt-oss-120b with rule-based fallback
+                always rule-based without a key
+  -> PO state machine: SQLite
+  -> Reply text
+  -> TTS: edge-tts hi-IN-SwaraNeural
+          prebuilt MP3 cache, lazy cache for new text
+  -> Browser playback, with speechSynthesis fallback
+```
+
+TTS runs after the database transaction. Cache misses share a six-second synthesis budget per turn, including turns that produce manager alerts. Cache hits need no speech service request.
+
+File layout:
+
+- `backend/app/main.py`: API routes, uploads and frontend/media serving.
+- `backend/app/stt.py`: recording validation, audio conversion and Groq transcription.
+- `backend/app/extractor.py` and `llm.py`: local extraction and optional Groq extraction.
+- `backend/app/handlers.py`: confirmations, corrections, questions, receipts and summaries.
+- `backend/app/db.py`: SQLite schema, demo seed and persisted business date.
+- `backend/app/tts.py`: speech generation, timeout and cache lookup.
+- `backend/media/samples/`: bundled clips and ordered manifest.
+- `backend/media/tts/`: bundled bot speech and any later cached replies.
+- `backend/scripts/prebuild_tts.py`: replays the no-key demo in a temporary database and builds the speech cache.
+- `backend/tests/`: isolated backend tests with speech generation disabled.
+- `frontend/src/`: React phones, sample sheet, recording, audio playback and PO board.
+- `scripts/` and `.github/workflows/ci.yml`: smoke checks, manual live checks and CI.
+
+## Environment variables
+
+These are all the variables in `.env.example`. None is required for the bundled demo.
+
+| Variable | Default without an override | Meaning | Required or optional |
+| --- | --- | --- | --- |
+| `GROQ_API_KEY` | Empty | Enables live microphone transcription and LLM extraction. Replace the example placeholder with a real key. | Optional; required for live mode. |
+| `GROQ_LLM_MODEL` | `openai/gpt-oss-120b` | Groq JSON extraction model; requests have an eight-second timeout. | Optional. |
+| `GROQ_STT_MODEL` | `whisper-large-v3` | Groq speech-to-text model; requests have a 60-second timeout. | Optional. |
+| `TTS_VOICE` | `hi-IN-SwaraNeural` | edge-tts voice. The bundled cache uses this voice; another voice creates separate cache entries. | Optional. |
+| `TTS_DISABLED` | `0` | Set to `1` to skip backend TTS, including cache lookup. Browser speech fallback remains available. Tests set this to `1`. | Optional. |
+| `DEMO_TODAY` | `2026-11-27` | Business date on initial seed and reset. Simulate tomorrow advances the stored date. | Optional; Compose forwards it. |
+| `PORT` | `3000` in the example | Documents the port. The app does not read this setting; Compose exposes 3000 and native uvicorn uses `--port`. | Optional. |
+| `FRONTEND_DIST` | `../frontend/dist` | Frontend build path relative to `backend/`. | Optional native override; Compose uses the default. |
+
+## Dependencies and risks
+
+| Dependency | Use | Risk and fallback |
+| --- | --- | --- |
+| Groq Whisper | Live Hindi and Hinglish transcription. | A free tier is available with request and audio limits. Service outages and rate limits can fail live transcription; the API returns an error and sample clips remain available. See [Groq's limits](https://console.groq.com/docs/rate-limits). |
+| Groq LLM | Live structured PO extraction. | The listed free-tier limit for `openai/gpt-oss-120b` is 8,000 tokens per minute. Bursts can exceed it. Rate limits, invalid output and request failures fall back to local rules. Limits can change; check [Groq's current table](https://console.groq.com/docs/rate-limits). |
+| edge-tts | Hindi bot speech through a free Microsoft endpoint. | This is an unofficial client, so the endpoint could change or stop working. Prebuilt replies need no endpoint; other failures fall back to browser speech. |
+| SQLite | Local PO and conversation state. | One database and short serialized transactions suit this demo. There is no multi-instance coordination or production backup setup. Docker keeps the database in a named volume. |
+| React | Phone UI and PO board. | Needs a modern browser. Microphone APIs, codecs, autoplay and installed Hindi voices vary by browser. Samples and visible transcripts keep the walkthrough usable. |
+| FastAPI | HTTP API and static files. | Runs as one uvicorn service here. There is no authentication or production deployment hardening. |
+
+## Tests
+
+The backend suite has 360 tests, including regressions for PO selection, supplier ETA wording, pending bills across simulated dates and the shared TTS timeout. Tests isolate SQLite, remove the API key and keep `TTS_DISABLED=1`.
+
+```sh
+cd backend
+PYTHONPATH=. TTS_DISABLED=1 .venv/bin/python -m pytest tests -q
+```
+
+With a native server running on port 3000, run this from the repository root:
+
+```sh
+bash scripts/smoke.sh
+```
+
+It resets the demo and checks health, product HTML, supplier confirmation, vehicle capture and the store keeper's answer.
+
+The manual live check needs the root `.env` with a real Groq key:
+
+```sh
+bash scripts/live_check.sh
+```
+
+It starts a temporary server on port 3011, uploads nine real audio clips, prints transcripts and replies, and compares them with a separate no-key replay. It disables TTS and spaces calls to reduce rate-limit pressure. It is not part of CI.
+
+CI runs `docker compose up -d --build` with no `.env` and executes the smoke flow on every push and pull request. A separate job runs pytest.
+
+To rebuild the bundled bot speech from the repository root:
+
+```sh
+backend/.venv/bin/python backend/scripts/prebuild_tts.py
+```
+
+The script ignores any Groq key, uses a temporary database, captures the full manifest flow, the six-step presenter flow, corrections, PO selection, seeded introductions, pinned summaries and system texts, then synthesizes each distinct text. It needs network access only for missing speech files. Running it again reuses cached MP3s.
+
+## What is not built
+
+There is no real WhatsApp number. The interface is a WhatsApp-style web app, and all chat routing stays inside it.
+
+There is no authentication. The demo serves one factory and seeds its sample data on first start. Reset demo restores that seed; restarting with an existing database keeps its state.
