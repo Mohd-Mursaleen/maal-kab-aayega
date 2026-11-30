@@ -12,6 +12,18 @@ const mascot = "/brand/munshi.svg";
 const initialGoal = "Kal 5 almari banwani hain.";
 const filmUrl = "https://youtu.be/VQKsCqQ5A4g";
 const filmThumb = "https://i.ytimg.com/vi/VQKsCqQ5A4g/hqdefault.jpg";
+const isTestDom = () =>
+  typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent || "");
+function sfx(name, volume = 0.5) {
+  if (typeof window === "undefined" || !window.Audio || isTestDom()) return;
+  try {
+    const audio = new window.Audio("/sfx/" + name + ".mp3");
+    audio.volume = volume;
+    audio.play()?.catch?.(() => {});
+  } catch {
+    /* sound is decoration only */
+  }
+}
 const dateLabel = (value) =>
   new Date(value + "T12:00:00").toLocaleDateString("en-IN", {
     day: "numeric",
@@ -45,6 +57,9 @@ export default function Workshop() {
   const [rate, setRate] = useState("68");
   const [qty, setQty] = useState("2000");
   const [sound, setSound] = useState(false);
+  const [effects, setEffects] = useState(true);
+  const heard = useRef(0),
+    effectTimers = useRef([]);
   const locked = useRef(false),
     retryAction = useRef(null),
     recorder = useRef(null),
@@ -72,6 +87,29 @@ export default function Workshop() {
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "auto", block: "nearest" });
   }, [state?.messages?.length]);
+  useEffect(() => {
+    const messages = state?.messages || [];
+    const fresh = messages.slice(heard.current);
+    const first = heard.current === 0;
+    heard.current = messages.length;
+    if (first || !effects || !fresh.length) return;
+    effectTimers.current.forEach(clearTimeout);
+    effectTimers.current = [];
+    let delay = 0;
+    fresh.slice(0, 4).forEach((message) => {
+      const sound =
+        message.sender === "user"
+          ? message.chat_id === "owner"
+            ? ["send", 0.45]
+            : ["pop", 0.5]
+          : message.kind === "alert"
+            ? ["alert-tick", 0.6]
+            : ["notification-ping", 0.4];
+      effectTimers.current.push(setTimeout(() => sfx(...sound), delay));
+      delay += message.sender === "user" ? 420 : 520;
+    });
+  }, [state?.messages?.length, effects]);
+  useEffect(() => () => effectTimers.current.forEach(clearTimeout), []);
 
   async function run(action) {
     if (locked.current) return;
@@ -296,6 +334,13 @@ export default function Workshop() {
       <a href="#main" className="skip-link">
         Skip to workshop
       </a>
+      <div className="sim-banner" role="note">
+        <strong>Simulation</strong>
+        <span>
+          This is a prototype demo, not a live product. Suppliers, WhatsApp
+          chats and bills are simulated. No real messages are sent to anyone.
+        </span>
+      </div>
       <header className="topbar">
         <a
           href="#main"
@@ -324,6 +369,19 @@ export default function Workshop() {
         {mode === "home" && (
           <span className="contest-note">HackOS × Wispr Flow</span>
         )}
+        <button
+          className="quiet sound-toggle"
+          aria-pressed={effects}
+          title={effects ? "Mute chat sounds" : "Turn on chat sounds"}
+          onClick={() => {
+            const next = !effects;
+            setEffects(next);
+            if (next) sfx("pop", 0.4);
+          }}
+        >
+          <span aria-hidden="true">{effects ? "🔊" : "🔇"}</span>
+          <span className="sr-only">Chat sounds {effects ? "on" : "off"}</span>
+        </button>
       </header>
       {mode === "home" ? (
         <main id="main" className="home" data-enter>

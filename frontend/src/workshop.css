@@ -1242,3 +1242,74 @@ progress {
     justify-content: center;
   }
 }
+/* ---- simulation banner + sound toggle ---- */
+.sim-banner {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 12px 5%;
+  background: repeating-linear-gradient(
+      -45deg,
+      #e4bc78 0 14px,
+      #dcae62 14px 28px
+    );
+  color: #182e29;
+  font-size: 15px;
+  line-height: 1.4;
+  text-align: center;
+  border-bottom: 2px solid #182e29;
+  box-shadow: 0 6px 16px -10px #182e2988;
+}
+.sim-banner strong {
+  flex: none;
+  font-family: "Space Mono", ui-monospace, monospace;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #fffcf3;
+  background: #ae593e;
+  padding: 5px 12px;
+  border-radius: 999px;
+}
+.sim-banner span {
+  font-weight: 500;
+}
+.home .welcome {
+  min-height: calc(100svh - 136px);
+}
+.sound-toggle {
+  padding: 8px 12px;
+  font-size: 16px;
+  line-height: 1;
+}
+.topbar > .contest-note + .sound-toggle,
+.topbar > .quiet + .sound-toggle {
+  margin-left: 4px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .sim-banner {
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 16px;
+    font-size: 13px;
+  }
+  .sim-banner strong {
+    font-size: 11px;
+  }
+  .topbar > .sound-toggle {
+    margin-left: 0;
+    padding: 6px 10px;
+  }
+}
