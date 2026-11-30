@@ -6,20 +6,20 @@ import "./intro.css";
 // measured on /intro/munshi-intro.mp3 (200 ms lead-in baked into the file).
 const VOICE = "/intro/munshi-intro.mp3";
 const T = {
-  name: 1.0, // "Munshi"
-  tag: 1.7, // "factory ka clerk"
-  light: 2.55, // "Bas boliye"
-  card1: 2.95,
-  chips: 4.3, // "saamaan main dekh lunga"
-  card2: 5.45, // "aapse poochkar"
-  approve: 6.1, // "supplier se baat"
-  chat1: 7.4, // "har update"
-  chat2: 7.95, // "ek hi chat mein"
-  card3: 8.75, // "aur bill mein"
-  mismatch: 9.3, // "gadbadi"
-  stamp: 10.5, // "pakad lunga"
-  go: 11.3, // "chaliye, shuru karein"
-  exit: 12.6,
+  name: 2.45, // "Main hoon Munshi"
+  tag: 3.35, // "factory ka clerk"
+  light: 4.55, // breath before "Bas boliye"
+  card1: 4.9,
+  chips: 6.4, // "saamaan main dekh lunga"
+  card2: 7.6, // "aapse poochkar"
+  approve: 8.4, // "supplier se baat"
+  chat1: 9.6, // "har update"
+  chat2: 10.2, // "ek hi chat mein"
+  card3: 11.05, // "aur bill mein"
+  mismatch: 11.5, // "gadbadi"
+  stamp: 12.4, // "fauran pakad lunga"
+  go: 13.6, // "chaliye, shuru karein"
+  exit: 15.0,
 };
 const EXIT_MS = 700;
 const d = (s) => ({ "--d": s + "s" });
@@ -139,8 +139,9 @@ export default function Intro({ onDone }) {
     <div
       ref={root}
       className={"intro is-" + phase}
-      role="dialog"
-      aria-label="Munshi introduction"
+      role={phase === "gate" ? "button" : "dialog"}
+      tabIndex={phase === "gate" ? 0 : undefined}
+      aria-label={phase === "gate" ? "Tap to meet Munshi, with sound" : "Munshi introduction"}
       onClick={(event) => {
         if (phase === "gate" && !event.target.closest(".intro-skip")) begin();
       }}
@@ -149,16 +150,13 @@ export default function Intro({ onDone }) {
 
       {phase === "gate" && (
         <div className="intro-gate">
-          <div className="intro-gate-mark">
-            <span className="ring" aria-hidden="true" />
+          <div className="intro-gate-mark" aria-hidden="true">
+            <span className="intro-wave" style={{ "--w": 0 }} />
+            <span className="intro-wave" style={{ "--w": 1 }} />
+            <span className="intro-wave" style={{ "--w": 2 }} />
             <img src="/brand/munshi.svg" alt="" />
           </div>
-          <p className="intro-gate-hello">Namaste 👋</p>
-          <button className="intro-start" type="button" onClick={begin} autoFocus>
-            <span className="intro-start-icon" aria-hidden="true">▶</span>
-            Tap to meet Munshi
-          </button>
-          <p className="intro-gate-note">12 seconds · sound on 🔊</p>
+          <p className="intro-gate-hint">Tap anywhere to begin</p>
         </div>
       )}
 
