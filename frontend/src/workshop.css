@@ -1217,3 +1217,28 @@ progress {
     animation: none;
   }
 }
+/* hero fit: keep mascot clear of the chat card */
+.home .welcome-art {
+  justify-content: flex-end;
+}
+.chat-card {
+  transform: none;
+}
+.home .large-mark {
+  left: 0;
+  bottom: 40px;
+}
+.home .mascot-large {
+  width: 130px;
+  height: 130px;
+}
+@media (max-width: 1000px) {
+  .home .large-mark {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .home .welcome-art {
+    justify-content: center;
+  }
+}
