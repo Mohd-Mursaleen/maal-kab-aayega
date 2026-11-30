@@ -135,6 +135,9 @@ export default function Intro({ onDone }) {
       className={"intro" + (leaving ? " intro-leave" : "")}
       role="dialog"
       aria-label="Munshi introduction"
+      onPointerDown={(event) => {
+        if (needsTap && !event.target.closest(".intro-skip")) withSound();
+      }}
     >
       <div className="intro-light" aria-hidden="true" key={"l" + take} />
       <div className="intro-stage" key={"s" + take}>
@@ -167,7 +170,7 @@ export default function Intro({ onDone }) {
         Skip intro <span aria-hidden="true">→</span>
       </button>
       {needsTap && !leaving && (
-        <button className="intro-sound" onClick={withSound}>
+        <button className="intro-sound" type="button">
           <span aria-hidden="true">🔊</span> Tap to hear Munshi
         </button>
       )}
