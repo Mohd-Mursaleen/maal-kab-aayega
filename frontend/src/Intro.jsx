@@ -3,7 +3,10 @@ import "./intro.css";
 
 // Opening intro: dark green stage, Munshi arrives, light wipes in,
 // he says what he can do, then the curtain lifts to reveal the site.
-const TOTAL_MS = 8200;
+const TOTAL_MS = 11400;
+const VOICE = "/intro/munshi-intro.mp3";
+// Card entrances land on the matching spoken phrase in the voice line.
+const CARD_DELAYS = ["4s", "6.2s", "8.6s"];
 const EXIT_MS = 700;
 
 const cards = [
@@ -52,22 +55,59 @@ export const shouldPlayIntro = () => {
 
 export default function Intro({ onDone }) {
   const [leaving, setLeaving] = useState(false);
+  const [take, setTake] = useState(0);
+  const [needsTap, setNeedsTap] = useState(false);
   const finished = useRef(false);
   const timers = useRef([]);
+  const voice = useRef(null);
+
+  function playVoice() {
+    const audio = voice.current;
+    if (!audio) return Promise.reject();
+    audio.currentTime = 0;
+    return audio.play();
+  }
+  function withSound() {
+    // Restart the whole intro from the top so speech and cards stay in sync.
+    setNeedsTap(false);
+    playVoice().catch(() => {});
+    setTake((value) => value + 1);
+  }
 
   function finish() {
     if (finished.current) return;
     finished.current = true;
     timers.current.forEach(clearTimeout);
     setLeaving(true);
+    const audio = voice.current;
+    if (audio && !audio.paused && audio.currentTime < audio.duration - 0.4) {
+      let level = audio.volume;
+      const fade = setInterval(() => {
+        level = Math.max(0, level - 0.15);
+        audio.volume = level;
+        if (!level) {
+          clearInterval(fade);
+          audio.pause();
+        }
+      }, 50);
+    }
     timers.current = [setTimeout(onDone, EXIT_MS)];
   }
 
   useEffect(() => {
+    voice.current = new window.Audio(VOICE);
+    voice.current.preload = "auto";
+    playVoice().catch(() => setNeedsTap(true));
+    return () => voice.current?.pause();
+  }, []);
+
+  useEffect(() => {
+    if (finished.current) return;
+    timers.current.forEach(clearTimeout);
     const reduced = window.matchMedia?.(
       "(prefers-reduced-motion: reduce)",
     )?.matches;
-    timers.current.push(setTimeout(finish, reduced ? 3500 : TOTAL_MS));
+    timers.current = [setTimeout(finish, reduced ? 3500 : TOTAL_MS)];
     const key = (event) => {
       if (event.key === "Escape" || event.key === "Enter" || event.key === " ")
         finish();
@@ -81,7 +121,7 @@ export default function Intro({ onDone }) {
       document.body.style.overflow = "";
       document.body.classList.remove("intro-on");
     };
-  }, []);
+  }, [take]);
 
   useEffect(() => {
     if (leaving) {
@@ -96,8 +136,8 @@ export default function Intro({ onDone }) {
       role="dialog"
       aria-label="Munshi introduction"
     >
-      <div className="intro-light" aria-hidden="true" />
-      <div className="intro-stage">
+      <div className="intro-light" aria-hidden="true" key={"l" + take} />
+      <div className="intro-stage" key={"s" + take}>
         <div className="intro-head">
           <img src="/brand/munshi.svg" alt="" className="intro-mascot" />
           <div className="intro-word">
@@ -113,7 +153,7 @@ export default function Intro({ onDone }) {
             <li
               key={card.title}
               className={card.alert ? "alert" : ""}
-              style={{ "--i": index }}
+              style={{ "--d": CARD_DELAYS[index] }}
             >
               <span className="intro-icon">{card.icon}</span>
               <q>{card.say}</q>
@@ -126,7 +166,12 @@ export default function Intro({ onDone }) {
       <button className="intro-skip" onClick={finish}>
         Skip intro <span aria-hidden="true">→</span>
       </button>
-      <div className="intro-progress" aria-hidden="true" />
+      {needsTap && !leaving && (
+        <button className="intro-sound" onClick={withSound}>
+          <span aria-hidden="true">🔊</span> Tap to hear Munshi
+        </button>
+      )}
+      <div className="intro-progress" aria-hidden="true" key={"p" + take} />
     </div>
   );
 }
