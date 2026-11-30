@@ -1313,3 +1313,8 @@ progress {
     padding: 6px 10px;
   }
 }
+
+.chat-card {
+  position: relative;
+  z-index: 2;
+}
