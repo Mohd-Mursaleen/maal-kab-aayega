@@ -8,7 +8,7 @@ from .dates import WEEKDAYS, chat_day, resolve_date, shipment_dates
 from .extractor import ALIASES, PO_RE, UNIT_RE, item_name, romanize
 from .numbers import quantities
 from .ratecheck import indian_number
-from .speech import number_words
+from .numbers import hindi_number
 
 
 NEGATED = re.compile(r"\b(?:mat|nahi|nahin|nhi|not|never|don t|can t|cannot|won t)\b")
@@ -54,43 +54,43 @@ def _matches_line(words, line):
 def request(conn, targets, text):
     chat_id = story.VIKRAM[0]
     if len(targets) != 1 or not db.one(conn, "SELECT 1 FROM chats WHERE id=? AND kind='vendor'", (chat_id,)):
-        return [db.message(conn, "owner", "किस सप्लायर से पूछना है? नट का PO नंबर भी बताइए।")]
+        return [db.message(conn, "owner", "Kis supplier se poochna hai? Nut ka PO number bhi bataiye.")]
 
     po, line = targets[0]
     today = db.today(conn)
     words = _words(text)
     if not _same_day(words, today) or shipment_dates(words, today)[0] != today:
-        return [db.message(conn, "owner", "विक्रम से आज भेजने के लिए पूछूँ? अनुरोध में भेजने का दिन स्पष्ट लिखिए।")]
+        return [db.message(conn, "owner", "Vikram se aaj bhejne ke liye poochun? Request mein bhejne ka din clearly likhiye.")]
     if not _matches_line(words, line):
-        return [db.message(conn, "owner", "किस PO के नट चाहिए? साइज़ और कितने पीस चाहिए, स्पष्ट लिखिए।")]
+        return [db.message(conn, "owner", "Kis PO ke nut chahiye? Size aur kitne piece chahiye, clearly likhiye.")]
     current = db.one(conn, "SELECT * FROM dispatch_requests WHERE chat_id=? AND line_id=?",
                      (chat_id, line["id"]))
     if current and current["requested_date"] == today:
         if current["promised_date"]:
             return [db.message(conn, "owner", _promise_text(current, today))]
-        return [db.message(conn, "owner", "विक्रम से पूछ लिया है। जवाब का इंतज़ार है।")]
+        return [db.message(conn, "owner", "Vikram se pooch liya hai. Jawab ka intezaar hai.")]
 
-    label = line["item"].replace("nut", "नट").replace("x", "×")
+    label = line["item"].replace("nut", "Nut").replace("x", "×")
     outgoing = db.message(
-        conn, chat_id, f"{label}, {indian_number(line['qty'])} पीस चाहिए। क्या आज भेज सकते हैं?",
+        conn, chat_id, f"{label}, {indian_number(line['qty'])} piece chahiye. Kya aaj bhej sakte hain?",
         sender="agent", meta={"source_po_number": po["po_number"], "line_id": line["id"], "requested_date": today},
     )
     conn.execute(
         "INSERT OR REPLACE INTO dispatch_requests(chat_id,line_id,requested_date,request_message_id) VALUES (?,?,?,?)",
         (chat_id, line["id"], today, outgoing["id"]),
     )
-    return [outgoing, db.message(conn, "owner", "विक्रम से पूछा है कि नट आज भेज सकते हैं क्या।")]
+    return [outgoing, db.message(conn, "owner", "Vikram se poocha hai ki nut aaj bhej sakte hain kya.")]
 
 
 def _dispatch_when(request, today):
-    note = {"morning": "सुबह", "subah": "सुबह", "evening": "शाम", "shaam": "शाम"}.get(
+    note = {"morning": "subah", "subah": "subah", "evening": "shaam", "shaam": "shaam"}.get(
         request["eta_note"], request["eta_note"]
     )
     return " ".join(filter(None, [chat_day(request["promised_date"], today), note]))
 
 
 def _promise_text(request, today):
-    return f"विक्रम ने नट {_dispatch_when(request, today)} भेजने का वादा किया है।"
+    return f"Vikram ne nut {_dispatch_when(request, today)} bhejne ka promise kiya hai."
 
 
 def promise(conn, message, extraction):
@@ -104,18 +104,18 @@ def promise(conn, message, extraction):
         (chat_id, today),
     )
     if not requests:
-        return [db.message(conn, chat_id, "आज का नट भेजने का अनुरोध नहीं मिला।")]
+        return [db.message(conn, chat_id, "Aaj nut bhejne ki koi request nahi mili.")]
     requests = [row for row in requests if _matches_line(raw, row)]
     if not requests:
-        return [db.message(conn, chat_id, "किस PO के नट भेज सकते हैं? साइज़ और कितने पीस हैं, पुष्टि कीजिए।")]
+        return [db.message(conn, chat_id, "Kis PO ke nut bhej sakte hain? Size aur kitne piece hain, confirm kijiye.")]
     if len(requests) != 1:
-        return [db.message(conn, chat_id, "किस नट की बात है? जिस अनुरोध का जवाब है, उसका PO नंबर बताइए।")]
+        return [db.message(conn, chat_id, "Kaunse nut ki baat hai? Jis request ka jawab hai, uska PO number bataiye.")]
     if (
         when != today or not _same_day(raw, today) or NEGATED.search(raw)
         or re.search(r"\b(?:if|agar|maybe|might|shayad)\b|अगर|शायद", raw)
         or not re.search(r"\b(?:bhej(?:unga| dunga| denge)|niklenge|(?:will|can) (?:dispatch|ship|send))\b", raw)
     ):
-        return [db.message(conn, chat_id, "नट किस दिन भेज पाएँगे? पुष्टि कीजिए।")]
+        return [db.message(conn, chat_id, "Nut kis din bhej payenge? Confirm kijiye.")]
 
     saved = {**requests[0], "promised_date": when, "eta_note": extraction["eta_note"],
              "promise_message_id": message["id"]}
@@ -129,7 +129,7 @@ def promise(conn, message, extraction):
         {"source_po_number": saved["po_number"], "vendor_chat_id": chat_id, "promised_date": when,
          "request_message_id": saved["request_message_id"], "promise_message_id": message["id"]},
     )
-    return [db.message(conn, chat_id, "भेजने का समय दर्ज कर लिया है।"), note]
+    return [db.message(conn, chat_id, "Bhejne ka time note kar liya hai."), note]
 
 
 def summary(conn):
@@ -138,35 +138,35 @@ def summary(conn):
     nut = db.one(conn, "SELECT * FROM po_lines WHERE po_number=? AND item=?", (story.NUT_PO, "nut 6x6"))
     rows = []
     if coil["status"] == "received":
-        rows.append(f"*गुप्ता की कॉइल* आ गई। तोल में {indian_number(coil['received_qty'])} किलो।")
+        rows.append(f"*Gupta ki coil* aa gayi. Tol mein {indian_number(coil['received_qty'])} kilo.")
     else:
         challan = db.one(conn, "SELECT challan_no FROM challans WHERE po_number=? AND item=? "
                          "ORDER BY rowid DESC LIMIT 1", (coil["po_number"], coil["item"]))
         departed = coil["vendor_stage"] == "departed"
         details = []
         if departed:
-            details.append("सप्लायर ने निकलने की सूचना दी।")
+            details.append("Supplier ne nikalne ki khabar di.")
         if (departed or challan) and coil["vehicle_number"]:
-            details.append(f"गाड़ी {coil['vehicle_number']}।")
+            details.append(f"Gaadi {coil['vehicle_number']}.")
         if challan:
-            details.append(f"चालान {challan['challan_no']} दर्ज है।")
-        details.append("गेट की रसीद बाकी है।")
-        rows.append("*गुप्ता की कॉइल* " + " ".join(details))
+            details.append(f"Challan {challan['challan_no']} record hai.")
+        details.append("Gate receipt baaki hai.")
+        rows.append("*Gupta ki coil* " + " ".join(details))
     if nut["status"] == "received":
-        rows.append(f"*शर्मा के नट* आ गए। गिनती में {indian_number(nut['received_qty'])} पीस।")
+        rows.append(f"*Sharma ke nut* aa gaye. Ginti mein {indian_number(nut['received_qty'])} piece.")
     elif nut["arrival_reported"]:
         arrival = nut["arrival_date"]
         late = (date.fromisoformat(arrival) - date.fromisoformat(nut["due_date"])).days
-        delay = f" {number_words(late)} दिन लेट।" if late > 0 else ""
-        rows.append(f"*शर्मा के नट* {chat_day(arrival, today)} पहुँचेंगे।{delay}")
+        delay = f" {hindi_number(late).capitalize()} din late." if late > 0 else ""
+        rows.append(f"*Sharma ke nut* {chat_day(arrival, today)} pahunchenge.{delay}")
     else:
-        rows.append("*शर्मा के नट* पहुँचने का अपडेट बाकी है।")
+        rows.append("*Sharma ke nut* pahunchne ka update baaki hai.")
     alternate = db.one(conn, "SELECT * FROM dispatch_requests WHERE chat_id=? AND line_id=?",
                        (story.VIKRAM[0], nut["id"]))
     if alternate:
-        status = (f"नट {_dispatch_when(alternate, today)} भेजने का वादा। पहुँचने का अपडेट बाकी है।"
-                  if alternate["promised_date"] else "नट भेजने के अनुरोध का जवाब बाकी है।")
-        rows.append(f"*विक्रम* {status}")
+        status = (f"nut {_dispatch_when(alternate, today)} bhejne ka promise. Pahunchne ka update baaki hai."
+                  if alternate["promised_date"] else "nut bhejne ki request ka jawab baaki hai.")
+        rows.append(f"*Vikram* {status}")
     if coil["status"] == "received" and coil["short_qty"] == 0 and coil["received_qty"] > 0:
-        rows.append("\n*अगला काम* पैनल काटना शुरू करें। नट आने पर असेंबली करें।")
+        rows.append("\n*Agla kaam* panel cutting shuru karein. Nut aane par assembly karein.")
     return "\n".join(rows)

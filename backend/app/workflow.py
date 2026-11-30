@@ -53,7 +53,7 @@ def seed():
             # Only the two relevant existing orders. 2000kg is factory stock, not a five-cupboard BOM.
             conn.execute("UPDATE po_lines SET due_date=? WHERE po_number IN (448,451)", (db.today(conn),))
             conn.execute("UPDATE pos SET due_date=? WHERE po_number IN (448,451)", (db.today(conn),))
-            db.message(conn, "owner", "नमस्ते वर्मा जी। क्या बनवाना है? आपकी तैयार सामग्री सूची और मौजूदा ऑर्डर देख लूँगा।")
+            db.message(conn, "owner", "Namaste Verma ji. Kya banwana hai? Main aapki material list aur current orders check kar lunga.")
 
 
 def owner_turn(conn, text, confidence):
@@ -65,7 +65,7 @@ def owner_turn(conn, text, confidence):
     # Recognize whole answers only. 'yes but don't ask' is not permission.
     if raw in YES or words in YES:
         if not pending:
-            return [db.message(conn, "owner", "अभी कोई अनुरोध मंज़ूरी के लिए नहीं है। क्या पूछना है?")]
+            return [db.message(conn, "owner", "Abhi koi request approval ke liye pending nahi hai. Kya poochna hai?")]
         board = db.board(conn)
         targets = [(po, line) for po in board for line in po["lines"] if line["id"] in pending["line_ids"]]
         put(conn, "approval", None)
@@ -73,31 +73,31 @@ def owner_turn(conn, text, confidence):
         return owner.route(conn, pending["intent"], targets, pending["text"])
     if raw in NO or words in NO:
         put(conn, "approval", None)
-        return [db.message(conn, "owner", "ठीक है। किसी सप्लायर को नया संदेश नहीं भेजा।")]
+        return [db.message(conn, "owner", "Theek hai. Kisi supplier ko naya message nahi bheja.")]
     # Any different owner turn consumes a pending approval, even an unsupported date.
     if pending:
         put(conn, "approval", None)
     if GOAL.search(text) or GOAL.search(words):
         if re.search(r"\b(?:not|nahi|nahin|mat)\b|नहीं|मत", words + " " + text):
             put(conn, "approval", None)
-            return [db.message(conn, "owner", "ठीक है। कोई नई तैयारी या संदेश नहीं भेजा।")]
+            return [db.message(conn, "owner", "Theek hai. Na koi nayi planning hui, na koi message gaya.")]
         if not re.search(r"\b(?:tomorrow|kal)\b|कल", words + " " + text):
-            return [db.message(conn, "owner", "पाँच अलमारियाँ किस दिन चाहिए? इस डेमो में कल की तैयारी देख सकता हूँ।")]
+            return [db.message(conn, "owner", "5 almari kis din chahiye? Is demo mein main kal ki planning check kar sakta hoon.")]
         ids = [line["id"] for po in db.board(conn) if po["po_number"] in (story.COIL_PO, story.NUT_PO) for line in po["lines"] if line["item"] in ("CR coil", "nut 6x6") and line["status"] != "received"]
         if not ids:
-            return [db.message(conn, "owner", "दोनों सामग्री के ऑर्डर प्राप्त दर्ज हैं। नया ऑर्डर अपने आप नहीं बनाया।")]
+            return [db.message(conn, "owner", "Dono material ke orders received hain. Maine apne aap koi naya order nahi banaya.")]
         put(conn, "goal", {"product": "steel cupboard", "quantity": 5, "needed_date": (date.fromisoformat(db.today(conn)) + timedelta(days=1)).isoformat(), "source": "configured workshop checklist", "materials": ["CR coil", "nut 6x6"]})
         put(conn, "approval", {"intent": "ask_status", "line_ids": ids, "text": "Gupta se coil aur Sharma se nut ka status poocho"})
-        return [db.message(conn, "owner", "जी। आपकी अलमारी की तैयार सामग्री सूची में नट्स और कॉइल हैं। गुप्ता और शर्मा से मौजूदा ऑर्डर के बारे में पूछूँ?")]
+        return [db.message(conn, "owner", "Ji. Almari ki material list mein nuts aur coil hain. Gupta aur Sharma se current order ka status poochun?")]
     intent, targets = owner.parse_owner(text, db.board(conn), "question", v6=True)
     if intent != "question":
         if not targets:
             put(conn, "approval", None)
-            return [db.message(conn, "owner", "सप्लायर और सामग्री साफ़ बताइए, जैसे: Gupta se coil ka status poocho. कोई संदेश नहीं भेजा।")]
+            return [db.message(conn, "owner", "Supplier aur material clearly bataiye, jaise: Gupta se coil ka status poocho. Koi message nahi bheja.")]
         put(conn, "approval", {"intent": intent, "line_ids": [line["id"] for _, line in targets], "text": text})
-        names = " और ".join(dict.fromkeys("विक्रम" if intent == "dispatch_request" else po["supplier"] for po, _ in targets))
-        action = "सही बिल माँगूँ" if intent == "request_revised_bill" else "पूछूँ"
-        return [db.message(conn, "owner", f"{names} से {action}? पहले आपकी मंज़ूरी चाहिए।")]
+        names = " aur ".join(dict.fromkeys("Vikram" if intent == "dispatch_request" else po["supplier"] for po, _ in targets))
+        action = "sahi bill maangun" if intent == "request_revised_bill" else "poochun"
+        return [db.message(conn, "owner", f"{names} se {action}? Pehle aapki permission chahiye.")]
     # A different question invalidates stale permission; a late 'yes' must not send an old request.
     if pending:
         put(conn, "approval", None)
@@ -125,20 +125,20 @@ def answer_workshop(conn, text):
             nut = po["po_number"] == 448 and line["item"] == "nut 6x6"
             if not (coil or nut) or (is_coil and not is_nut and not coil) or (is_nut and not is_coil and not nut):
                 continue
-            label = "कॉइल" if coil else "नट्स"
+            label = "Coil" if coil else "Nuts"
             if line["status"] == "received":
-                parts.append(f"{label}: फैक्ट्री गेट पर {line['received_qty']:g} {line['unit']} प्राप्त दर्ज है।")
+                parts.append(f"{label}: factory gate par {line['received_qty']:g} {line['unit']} received hai.")
                 continue
             promise = db.one(conn, "SELECT * FROM dispatch_requests WHERE line_id=? AND promised_date IS NOT NULL", (line["id"],))
             if promise:
-                parts.append(f"{label}: विक्रम ने {promise['promised_date']} {promise['eta_note'] or ''} भेजने का वादा किया है। पहुँचना या गेट पर प्राप्त होना दर्ज नहीं है।")
+                parts.append(f"{label}: Vikram ne {promise['promised_date']} {promise['eta_note'] or ''} bhejne ka promise kiya hai. Pahunchna ya gate par receive hona abhi record nahi hai.")
             elif line["arrival_date"] and line["arrival_reported"]:
-                parts.append(f"{label}: सप्लायर ने {line['arrival_date']} पहुँचने की तारीख बताई है। अभी प्राप्त दर्ज नहीं है।")
+                parts.append(f"{label}: supplier ne {line['arrival_date']} pahunchne ki date batayi hai. Abhi received nahi hai.")
             elif line["dispatch_date"]:
-                action = "रवाना होना रिपोर्ट हुआ" if line["vendor_stage"] == "departed" else "भेजने की योजना है"
-                parts.append(f"{label}: {line['dispatch_date']} को {action}। पहुँचने की पुष्टि नहीं है।")
+                action = "nikalne ki report aayi" if line["vendor_stage"] == "departed" else "bhejne ka plan hai"
+                parts.append(f"{label}: {line['dispatch_date']} ko {action}. Pahunchne ka confirmation nahi hai.")
             else:
-                parts.append(f"{label}: सप्लायर का अपडेट बाकी है। पहुँचने की तारीख पक्की नहीं है।")
+                parts.append(f"{label}: supplier ka update baaki hai. Pahunchne ki date pakki nahi hai.")
     return "\n".join(parts) if parts else None
 
 
@@ -158,16 +158,16 @@ def snapshot():
 
 # Every transcript goes through the same handler as free play. No canned outcome cards.
 GUIDE = [
-    {"label": "Tell Munshi the goal", "actor": "owner", "text": "कल पाँच अलमारियाँ बनवानी हैं।", "cue": "N01"},
-    {"label": "Approve supplier enquiries", "actor": "owner", "text": "हाँ, पूछो।", "cue": "N03"},
-    {"label": "Simulate Gupta's reply", "actor": "gupta", "text": "PO 451 की कॉइल कल भेजूँगा। आज नहीं आएगी।"},
-    {"label": "Simulate Sharma's reply", "actor": "sharma", "text": "PO 448 के नट कल सुबह निकलेंगे, परसों पहुँचेंगे। गाड़ी खराब है।"},
-    {"label": "Ask about a backup supplier", "actor": "owner", "text": "विक्रम से पूछो, नट आज भेज सकते हैं क्या?", "cue": "P05"},
-    {"label": "Approve the Vikram enquiry", "actor": "owner", "text": "हाँ, पूछो।"},
-    {"label": "Simulate Vikram's promise", "actor": "vikram", "text": "हाँ सर, नट हैं। आज शाम भेज दूँगा।"},
+    {"label": "Tell Munshi the goal", "actor": "owner", "text": "Kal 5 almari banwani hain.", "cue": "N01"},
+    {"label": "Approve supplier enquiries", "actor": "owner", "text": "Haan, poocho.", "cue": "N03"},
+    {"label": "Simulate Gupta's reply", "actor": "gupta", "text": "PO 451 ki coil kal bhejunga. Aaj nahi aayegi."},
+    {"label": "Simulate Sharma's reply", "actor": "sharma", "text": "PO 448 ke nut kal subah niklenge, parso pahunchenge. Gaadi kharab hai."},
+    {"label": "Ask about a backup supplier", "actor": "owner", "text": "Vikram se poocho, nut aaj bhej sakte hain kya?", "cue": "P05"},
+    {"label": "Approve the Vikram enquiry", "actor": "owner", "text": "Haan, poocho."},
+    {"label": "Simulate Vikram's promise", "actor": "vikram", "text": "Haan sir, nut hain. Aaj shaam bhej dunga."},
     {"label": "Move the demo forward two days", "action": "later"},
-    {"label": "Record coil receipt at the gate", "actor": "store", "text": "PO 451 की कॉइल आ गई। तोल में 2000 किलो है।"},
+    {"label": "Record coil receipt at the gate", "actor": "store", "text": "PO 451 ki coil aa gayi. Tol mein 2000 kilo hai."},
     {"label": "Read the supplied bill fields", "action": "invoice", "rate": 68, "qty": 2000},
     {"label": "Request the corrected bill", "actor": "owner", "text": "Gupta se coil ka revised bill mangwao"},
-    {"label": "Approve the correction request", "actor": "owner", "text": "हाँ, पूछो।"},
+    {"label": "Approve the correction request", "actor": "owner", "text": "Haan, poocho."},
 ]

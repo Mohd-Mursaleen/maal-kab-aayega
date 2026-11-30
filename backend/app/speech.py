@@ -115,7 +115,7 @@ WORD_MAP = {
     "that": "दैट", "not": "नॉट", "yours": "योर्स", "closed": "क्लोज़्ड",
     "check": "चेक", "rate": "रेट", "kilo": "किलो", "kg": "किलो",
     "revised": "रिवाइज़्ड", "under": "अंडर", "review": "रिव्यू", "tol": "तोल",
-    "peti": "पेटी", "pickup": "पिकअप", "ready": "रेडी", "sheet": "शीट",
+    "peti": "पेटी", "gate": "गेट", "kitne": "कितने", "par": "पर", "record": "रिकॉर्ड", "pickup": "पिकअप", "ready": "रेडी", "sheet": "शीट",
     **dict(zip("somvaar mangalvaar budhvaar guruvaar shukravaar shanivaar ravivaar".split(), WEEKDAYS.values())),
     "parcha": "पर्चा", "naya": "नया", "maanga": "माँगा", "pahunchne": "पहुँचने",
     "pahunchega": "पहुँचेगा", "aayenge": "आएँगे", "time": "टाइम", "bataya": "बताया",

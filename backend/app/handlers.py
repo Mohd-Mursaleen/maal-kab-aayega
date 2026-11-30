@@ -364,7 +364,7 @@ def _received(conn, chat_id, pos, extraction):
     line = lines[0]
     v6 = db.is_v6(conn)
     if v6 and line["unit"] == "kg" and extraction["received_qty"] is None:
-        return [reply(conn, chat_id, f"PO {po['po_number']} का तोल कितने किलो है?")]
+        return [reply(conn, chat_id, f"PO {po['po_number']} ka tol kitne kilo hai?")]
     received = (
         extraction["received_qty"]
         if extraction["received_qty"] is not None
@@ -405,8 +405,8 @@ def _received(conn, chat_id, pos, extraction):
                       f"Tol ka parcha: {ratecheck.indian_number(received)} kg.")
         meta = {"po_number": po["po_number"]}
         if v6 and po["po_number"] == story.COIL_PO:
-            owner_text = f"गुप्ता की कॉइल गेट पर आ गई। तोल में {ratecheck.indian_number(received)} किलो।"
-            text = f"PO {po['po_number']} की कॉइल दर्ज हुई। तोल में {ratecheck.indian_number(received)} किलो।"
+            owner_text = f"Gupta ki coil gate par aa gayi. Tol mein {ratecheck.indian_number(received)} kilo."
+            text = f"PO {po['po_number']} ki coil record ho gayi. Tol mein {ratecheck.indian_number(received)} kilo."
             meta.update(received_qty=received, short_qty=short, received_date=db.today(conn))
         alerts.append(db.owner_event(conn, f"weight:{line['id']}", owner_text, "text", meta))
     for invoice in db.query(conn, "SELECT * FROM invoices WHERE po_number=? AND item=?", (po["po_number"], line["item"])):

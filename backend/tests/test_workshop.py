@@ -55,7 +55,7 @@ def test_full_story_and_recomputed_bill(client):
     assert any('12,000' in m['text'] for m in state['messages'] if m['kind'] == 'alert')
     assert state['dispatch_requests'][0]['promised_date'] == '2026-11-27'
     assert line(state,448,'nut 6x6')['status'] != 'received'
-    assert any('बिल' in m['text'] for m in agents(state) if m['chat_id'] == 'gupta')
+    assert any('bill' in m['text'].lower() for m in agents(state) if m['chat_id'] == 'gupta')
     corrected = post(client, 'invoice', {'rate':62,'qty':2000})
     assert line(corrected)['invoice_status'] == 'matched'
     assert not any(m['kind']=='alert' and m['event_key']=='rate:G-118' for m in corrected['messages'])
@@ -136,7 +136,7 @@ def test_status_after_receipt_uses_displayed_coil_not_legacy_sheet(client):
     guide(client)
     state=say(client,'Gupta ki coil kab aayegi?')
     answer=state['messages'][-1]['text']
-    assert '2000' in answer and 'प्राप्त' in answer
+    assert '2000' in answer and 'received' in answer
     assert 'sheet' not in answer and '1000' not in answer
 
 
@@ -144,14 +144,14 @@ def test_nuts_dispatch_promise_does_not_become_arrival_answer(client):
     guide(client)
     state=say(client,'Vikram ke nuts kab aayenge?')
     answer=state['messages'][-1]['text']
-    assert 'वादा' in answer and 'प्राप्त होना दर्ज नहीं' in answer
+    assert 'promise' in answer and 'receive hona abhi record nahi' in answer
 
 
 def test_general_status_stays_in_the_configured_workshop(client):
     start(client)
     state=say(client,'aaj kaunsa maal aana hai?')
     answer=state['messages'][-1]['text']
-    assert 'कॉइल' in answer and 'नट्स' in answer
+    assert 'Coil' in answer and 'Nuts' in answer
     assert 'sheet' not in answer and 'washer' not in answer
 
 
@@ -249,7 +249,7 @@ def test_dispatch_does_not_make_up_an_arrival(client):
     assert line['dispatch_date']=='2026-11-28'
     assert line['arrival_date'] is None and not line['arrival_reported']
     s=say(c, 'Gupta ki coil kab aayegi?')
-    assert 'पहुँचने की पुष्टि नहीं है' in s['messages'][-1]['text']
+    assert 'Pahunchne ka confirmation nahi hai' in s['messages'][-1]['text']
     assert '2026-11-29' not in s['messages'][-1]['text']
 
 
@@ -262,7 +262,7 @@ def test_quantity_only_mismatch_can_request_a_corrected_bill(client):
     assert s['approval']['intent']=='request_revised_bill'
     s=say(c, 'हाँ पूछो')
     texts=[m['text'] for m in s['messages'] if m['chat_id']=='gupta' and m['sender']=='agent']
-    assert any('1900' in t and '2000' in t and 'मात्रा' in t for t in texts)
+    assert any('1900' in t and '2000' in t and 'Quantity' in t for t in texts)
 
 
 def test_oversized_upload_is_rejected_before_multipart_parse(client, monkeypatch):

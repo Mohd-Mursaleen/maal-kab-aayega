@@ -136,8 +136,8 @@ def save(conn, chat, extraction, pos, *, invoice_only=False):
                                  (when, eta, status, stage or "planned", line["id"]))
                     key = f"delay:{line['id']}"
                     if status == "delayed":
-                        text = (f"{po['supplier']} ने {when} भेजने का वादा किया है। "
-                                f"सामग्री {line['due_date']} को चाहिए थी। पहुँचने की तारीख बताई नहीं है।")
+                        text = (f"{po['supplier']} ne {when} bhejne ka promise kiya hai. "
+                                f"Material {line['due_date']} ko chahiye tha. Pahunchne ki date nahi batayi.")
                         messages.append(db.owner_event(conn, key, text, "alert", {"po_number": number, "dispatch_date": when, "arrival_date": None}))
                     else:
                         conn.execute("DELETE FROM messages WHERE event_key=?", (key,))
@@ -165,11 +165,11 @@ def save(conn, chat, extraction, pos, *, invoice_only=False):
                     delay = f"{hindi_number(late).capitalize()} din late."
                     text = f"*{subject}*: {arrival_text} Chahiye: {due:%a %d %b}. {delay}"
                     if chat == "sharma" and item_name(line["item"]) == "nut" and reported and db.is_v6(conn):
-                        reason = "गाड़ी खराब है।" if re.search(r"\bgaadi kharab\b", raw) else ""
-                        text = (f"शर्मा के नट {number_words(late)} दिन लेट आएँगे। "
-                                f"{chat_day(line['due_date'], today)} चाहिए थे, {chat_day(arrival, today)} पहुँचेंगे।")
+                        reason = "gaadi kharab hai." if re.search(r"\bgaadi kharab\b", raw) else ""
+                        text = (f"Sharma ke nut {hindi_number(late)} din late aayenge. "
+                                f"{chat_day(line['due_date'], today).capitalize()} chahiye the, {chat_day(arrival, today)} pahunchenge.")
                         if reason:
-                            text += f" उनकी {reason}"
+                            text += f" Unki {reason}"
                         meta = {"po_number": number, "line_id": line["id"], "delay_days": late,
                                 "due_date": line["due_date"], "dispatch_date": when, "arrival_date": arrival}
                         if reason:

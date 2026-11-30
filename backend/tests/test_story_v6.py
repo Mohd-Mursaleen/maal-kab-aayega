@@ -32,7 +32,7 @@ def test_munshi_replay_records_dispatch_promise_and_bill_after_receipt(munshi):
         call = step["call"] if step["call"] in ("text", "document") else "voice"
         payload = {"data": step["payload"]} if call == "voice" else {"json": step["payload"]}
         if step["id"] == "gate":
-            assert "पैनल काटना" not in state(munshi)["pinned"]["text"]
+            assert "panel cutting" not in state(munshi)["pinned"]["text"]
         if step["id"] == "invoice":
             assert not any(m["event_key"] == "rate:G-118" for m in thread(munshi, "owner"))
         response = munshi.post(f"/api/chats/{step['chat']}/{call}", **payload)
@@ -48,9 +48,9 @@ def test_munshi_replay_records_dispatch_promise_and_bill_after_receipt(munshi):
             assert result["owner_messages"] == []
             pinned = state(munshi)["pinned"]
             assert pinned["id"] == 1 and pinned == thread(munshi, "owner")[0]
-            assert "सप्लायर ने निकलने की सूचना दी। गाड़ी MH12 AB 4521।" in pinned["text"]
-            assert "गेट की रसीद बाकी है" in pinned["text"]
-            assert ("चालान GS/1142 दर्ज है" in pinned["text"]) == (step["id"] == "gupta_challan")
+            assert "Supplier ne nikalne ki khabar di. Gaadi MH12 AB 4521." in pinned["text"]
+            assert "Gate receipt baaki hai" in pinned["text"]
+            assert ("Challan GS/1142 record hai" in pinned["text"]) == (step["id"] == "gupta_challan")
             assert [message["id"] for message in thread(munshi, "owner")] == [1, 2, 5]
 
     assert ids == [2, 6, 8, 9, 12, 15, 18, 21, 23]
@@ -58,7 +58,7 @@ def test_munshi_replay_records_dispatch_promise_and_bill_after_receipt(munshi):
     assert [route["chat_id"] for route in results["ask-vikram"]["routed"]] == ["vikram"]
     assert "6×6, 5,000" in results["ask-vikram"]["routed"][0]["text"]
     delay, = results["sharma"]["owner_messages"]
-    assert (delay["meta"]["delay_days"], delay["meta"]["reason"]) == (1, "गाड़ी खराब है।")
+    assert (delay["meta"]["delay_days"], delay["meta"]["reason"]) == (1, "gaadi kharab hai.")
     saved = state(munshi)
     po = {po["po_number"]: po for po in saved["pos"]}
     nut, washer = po[448]["lines"]
@@ -73,7 +73,7 @@ def test_munshi_replay_records_dispatch_promise_and_bill_after_receipt(munshi):
     assert request["promise_message_id"] == results["vikram"]["user_message"]["id"]
     assert results["vikram"]["pos_changed"] == []
     assert results["vikram"]["extraction"]["intent"] == "dispatch_promise"
-    assert "भेजने का वादा" in results["vikram"]["owner_messages"][0]["text"]
+    assert "bhejne ka promise" in results["vikram"]["owner_messages"][0]["text"]
     coil, = po[451]["lines"]
     assert po[451]["needed_for"] == "Factory stock"
     assert (coil["status"], coil["received_qty"], coil["short_qty"], coil["invoice_status"]) == (
@@ -85,13 +85,13 @@ def test_munshi_replay_records_dispatch_promise_and_bill_after_receipt(munshi):
     assert "₹62/kg" in finding["text"] and "₹68/kg" in finding["text"] and "₹12,000" in finding["text"]
     assert results["invoice"]["record"]["source"] == "structured upload"
     assert results["revise"]["routed"][0]["chat_id"] == "gupta"
-    assert "रिवाइज़्ड बिल माँग लिया" in results["revise"]["owner_messages"][0]["text"]
+    assert "revised bill maang liya" in results["revise"]["owner_messages"][0]["text"]
     assert saved["pinned"]["id"] == 1
     assert saved["pinned"]["text"] == (
-        "*गुप्ता की कॉइल* आ गई। तोल में 2,000 किलो।\n"
-        "*शर्मा के नट* परसों पहुँचेंगे। एक दिन लेट।\n"
-        "*विक्रम* नट आज शाम भेजने का वादा। पहुँचने का अपडेट बाकी है।\n\n"
-        "*अगला काम* पैनल काटना शुरू करें। नट आने पर असेंबली करें।"
+        "*Gupta ki coil* aa gayi. Tol mein 2,000 kilo.\n"
+        "*Sharma ke nut* parso pahunchenge. Ek din late.\n"
+        "*Vikram* nut aaj shaam bhejne ka promise. Pahunchne ka update baaki hai.\n\n"
+        "*Agla kaam* panel cutting shuru karein. Nut aane par assembly karein."
     )
 
 
@@ -120,7 +120,7 @@ def test_munshi_rejects_an_explicit_unknown_supplier(munshi, text):
     result = turn(munshi, "owner", text)
     assert result["routed"] == []
     clarification, = result["owner_messages"]
-    assert "किस सप्लायर" in clarification["text"]
+    assert "Kis supplier" in clarification["text"]
     assert state(munshi)["pos"] == before["pos"]
     assert state(munshi)["dispatch_requests"] == []
     assert all(thread(munshi, chat) == [] for chat in ("gupta", "sharma", "patel", "vikram"))
@@ -163,7 +163,7 @@ def test_munshi_only_records_a_reply_matching_the_requested_terms(munshi):
         result = turn(munshi, "vikram", text)
         assert result["owner_messages"] == [], text
         clarification, = result["bot_messages"]
-        assert clarification["chat_id"] == "vikram" and "कीजिए" in clarification["text"]
+        assert clarification["chat_id"] == "vikram" and "kijiye" in clarification["text"]
         saved = state(munshi)
         assert saved["dispatch_requests"] == before["dispatch_requests"]
         assert saved["pos"] == before["pos"] and saved["pinned"] == before["pinned"]
@@ -191,8 +191,8 @@ def test_munshi_challan_alone_does_not_report_departure(munshi):
     response.raise_for_status()
     assert response.json()["owner_messages"] == []
     pinned = state(munshi)["pinned"]
-    assert "गाड़ी MH12 AB 4521। चालान GS/1142 दर्ज है। गेट की रसीद बाकी है।" in pinned["text"]
-    assert "निकलने" not in pinned["text"]
+    assert "Gaadi MH12 AB 4521. Challan GS/1142 record hai. Gate receipt baaki hai." in pinned["text"]
+    assert "nikalne" not in pinned["text"]
 
     with db.get_conn() as conn:
         conn.execute("UPDATE messages SET text='stale' WHERE id=?", (pinned["id"],))
@@ -279,9 +279,9 @@ def test_munshi_promise_and_cutting_require_evidence(munshi):
 
     assert not turn(munshi, "store", "PO 451 coil received")["pos_changed"]
     turn(munshi, "store", "PO 451 received 1500 kg coil")
-    assert "पैनल काटना" not in state(munshi)["pinned"]["text"]
+    assert "panel cutting" not in state(munshi)["pinned"]["text"]
     turn(munshi, "store", "PO 451 received 2000 kg coil")
-    assert "पैनल काटना" in state(munshi)["pinned"]["text"]
+    assert "panel cutting" in state(munshi)["pinned"]["text"]
     munshi.post("/api/chats/gupta/document", json={"kind": "invoice", "ref": "G-118"}).raise_for_status()
     result = turn(munshi, "owner", "ये गुप्ता को भेजो। बोलो, बासठ तय हुआ था। बिल ठीक करके दोबारा भेजे।")
     assert [route["chat_id"] for route in result["routed"]] == ["gupta"]

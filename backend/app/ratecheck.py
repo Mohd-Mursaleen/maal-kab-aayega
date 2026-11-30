@@ -33,9 +33,9 @@ def check_invoice(conn, invoice):
                 f"PO {po} mein {agreed} tha. {indian_number(qty)} {unit} pe Rs {indian_number(excess)} zyada, "
                 "GST se pehle.")
         if db.is_v6(conn):
-            text = (f"PO {po} में ₹{indian_number(line['rate'])}/{unit} तय था। "
-                    f"गुप्ता के बिल {no} में ₹{indian_number(invoice['rate'])}/{unit} है। "
-                    f"{indian_number(qty)} {unit} पर ₹{indian_number(excess)} ज़्यादा, GST से पहले।")
+            text = (f"PO {po} mein ₹{indian_number(line['rate'])}/{unit} tay tha. "
+                    f"Gupta ke bill {no} mein ₹{indian_number(invoice['rate'])}/{unit} hai. "
+                    f"{indian_number(qty)} {unit} par ₹{indian_number(excess)} zyada, GST se pehle.")
     elif invoice["rate"] == line["rate"]:
         status = "matched"
         text = f"Bill {no}: rate PO ke barabar ({agreed})."

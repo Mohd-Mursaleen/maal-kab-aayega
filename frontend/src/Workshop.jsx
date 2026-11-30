@@ -9,7 +9,9 @@ import {
 import "./workshop.css";
 
 const mascot = "/brand/munshi.svg";
-const initialGoal = "कल पाँच अलमारियाँ बनवानी हैं।";
+const initialGoal = "Kal 5 almari banwani hain.";
+const filmUrl = "https://youtu.be/VQKsCqQ5A4g";
+const filmThumb = "https://i.ytimg.com/vi/VQKsCqQ5A4g/hqdefault.jpg";
 const dateLabel = (value) =>
   new Date(value + "T12:00:00").toLocaleDateString("en-IN", {
     day: "numeric",
@@ -38,7 +40,7 @@ export default function Workshop() {
   const [voiceNote, setVoiceNote] = useState("");
   const [simulationActor, setSimulationActor] = useState("gupta");
   const [simulationText, setSimulationText] = useState(
-    "PO 451 की कॉइल कल भेजूँगा। आज नहीं आएगी।",
+    "PO 451 ki coil kal bhejunga. Aaj nahi aayegi.",
   );
   const [rate, setRate] = useState("68");
   const [qty, setQty] = useState("2000");
@@ -310,7 +312,7 @@ export default function Workshop() {
         >
           <Mark />
           <span>
-            मुंशी<small>Munshi</small>
+            Munshi<small>aapka factory clerk</small>
           </span>
         </a>
         <span className="top-note">Your factory clerk, by voice.</span>
@@ -324,48 +326,133 @@ export default function Workshop() {
         )}
       </header>
       {mode === "home" ? (
-        <main id="main" className="welcome" data-enter>
-          <div className="welcome-copy">
-            <p className="eyebrow">Verma ji's cupboard workshop, Bihar</p>
-            <h1>
-              A voice-first clerk
-              <br />
-              for your factory.
-            </h1>
-            <p className="lead">
-              Tell Munshi what needs making. He checks material orders with your
-              permission, brings supplier updates into one chat, and checks the
-              bill.
-            </p>
-            <div className="welcome-actions">
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() => start("guide")}
+        <main id="main" className="home" data-enter>
+          <section className="welcome">
+            <div className="welcome-copy">
+              <p className="eyebrow">
+                <span className="live-dot" aria-hidden="true" />
+                Live prototype · Verma ji's cupboard workshop, Bihar
+              </p>
+              <h1>
+                A voice-first clerk
+                <br />
+                for your <em>factory</em>.
+              </h1>
+              <p className="lead">
+                The owner says one line in Hinglish. Munshi asks before messaging
+                suppliers, keeps every update in one chat, and catches a bill
+                that doesn't match the agreed rate.
+              </p>
+              <div className="welcome-actions">
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => start("guide")}
+                >
+                  Watch guided demo <span aria-hidden="true">→</span>
+                </button>
+                <button disabled={busy} onClick={() => start("free")}>
+                  Try it yourself
+                </button>
+              </div>
+              <a
+                className="film-link"
+                href={filmUrl}
+                target="_blank"
+                rel="noopener noreferrer"
               >
-                Watch guided demo <span aria-hidden="true">↗</span>
-              </button>
-              <button disabled={busy} onClick={() => start("free")}>
-                Try it yourself
-              </button>
+                <span className="play" aria-hidden="true">▶</span>
+                <span>
+                  Watch the demo on YouTube
+                  <small>2 min film</small>
+                </span>
+              </a>
+              <p className="boundary">
+                Working web prototype. Supplier conversations are simulated
+                locally. No real WhatsApp messages are sent.
+              </p>
+              {busy && <p role="status">Opening your own workshop…</p>}
             </div>
-            <p className="boundary">
-              Working web prototype. Supplier conversations are simulated
-              locally. No real WhatsApp messages are sent.
-            </p>
-            {busy && <p role="status">Opening your own workshop…</p>}
-          </div>
-          <div
-            className="welcome-art"
-            aria-label="Munshi and a steel cupboard from the demo"
-            role="img"
-          >
-            <img src="/brand/cupboard.svg" alt="" className="cupboard" />
-            <div className="large-mark">
-              <Mark large />
+            <div
+              className="welcome-art"
+              aria-label="A sample Munshi chat in Hinglish"
+              role="img"
+            >
+              <img src="/brand/cupboard.svg" alt="" className="cupboard" />
+              <div className="chat-card" aria-hidden="true">
+                <div className="chat-card-head">
+                  <img src={mascot} alt="" />
+                  <span>
+                    Munshi<small>online</small>
+                  </span>
+                </div>
+                <p className="bubble owner" style={{ "--d": "0.4s" }}>
+                  <span className="wave" />
+                  Kal 5 almari banwani hain.
+                </p>
+                <p className="bubble munshi" style={{ "--d": "1.1s" }}>
+                  Ji. Gupta aur Sharma se current order ka status poochun?
+                </p>
+                <p className="bubble owner" style={{ "--d": "1.8s" }}>
+                  Haan, poocho.
+                </p>
+                <p className="bubble munshi alert" style={{ "--d": "2.5s" }}>
+                  Gupta ke bill mein ₹68/kg hai, PO mein ₹62 tay tha. 2,000 kg par
+                  <strong> ₹12,000 zyada.</strong>
+                </p>
+              </div>
+              <div className="large-mark">
+                <Mark large />
+              </div>
+              <span className="paper-label">Bolo. Main hisaab rakhta hoon.</span>
             </div>
-            <span className="paper-label">बोलिए। मैं हिसाब रखता हूँ।</span>
-          </div>
+          </section>
+          <section className="how" aria-labelledby="how-heading">
+            <h2 id="how-heading">How Munshi works</h2>
+            <ol>
+              <li>
+                <span className="num">01</span>
+                <strong>Bolo</strong>
+                <p>Say tomorrow's plan in one voice note. Munshi checks the material list and open orders.</p>
+              </li>
+              <li>
+                <span className="num">02</span>
+                <strong>Permission first</strong>
+                <p>Munshi asks before contacting any supplier, then brings their replies into one chat.</p>
+              </li>
+              <li>
+                <span className="num">03</span>
+                <strong>Bill check</strong>
+                <p>Bill rate vs PO rate vs gate weight. A mismatch gets flagged and a corrected bill requested.</p>
+              </li>
+            </ol>
+          </section>
+          <section className="film" aria-labelledby="film-heading">
+            <a
+              className="film-card"
+              href={filmUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <img src={filmThumb} alt="Munshi demo film on YouTube" loading="lazy" />
+              <span className="film-play" aria-hidden="true">▶</span>
+            </a>
+            <div>
+              <p className="eyebrow">The 2-minute film</p>
+              <h2 id="film-heading">See Verma ji's day with Munshi.</h2>
+              <p className="lead">
+                From one spoken plan to a delayed truck, a backup supplier and an
+                overcharged bill, in one chat.
+              </p>
+              <a className="text-link" href={filmUrl} target="_blank" rel="noopener noreferrer">
+                Watch on YouTube ↗
+              </a>
+            </div>
+          </section>
+          <footer className="home-foot">
+            <span>Built by Mursaleen + Prachi</span>
+            <span>HackOS × Wispr Flow · Round 2</span>
+          </footer>
         </main>
       ) : (
         <main id="main" className="workshop-main">
@@ -388,7 +475,7 @@ export default function Workshop() {
               <div className="chat-heading">
                 <Mark />
                 <div>
-                  <h2 id="chat-heading">मुंशी</h2>
+                  <h2 id="chat-heading">Munshi</h2>
                   <p>One owner chat · local prototype</p>
                 </div>
                 <span className="status-dot" aria-label="Workshop active" />
@@ -431,11 +518,11 @@ export default function Workshop() {
                     <button
                       className="primary"
                       disabled={busy}
-                      onClick={() => send("हाँ, पूछो।")}
+                      onClick={() => send("Haan, poocho.")}
                     >
                       Yes, ask them
                     </button>
-                    <button disabled={busy} onClick={() => send("नहीं")}>
+                    <button disabled={busy} onClick={() => send("Nahi")}>
                       Don’t send
                     </button>
                   </div>
@@ -522,7 +609,7 @@ export default function Workshop() {
                       maxLength="2000"
                       value={draft}
                       onChange={(event) => setDraft(event.target.value)}
-                      placeholder="कल पाँच अलमारियाँ बनवानी हैं।"
+                      placeholder="Kal 5 almari banwani hain."
                       disabled={busy}
                     />
                     <button

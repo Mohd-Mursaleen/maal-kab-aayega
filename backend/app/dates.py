@@ -86,7 +86,7 @@ def hindi_date(d: str | date, today: str | date) -> str:
 
 def chat_day(when: str, today: str) -> str:
     relative = hindi_date(when, today)
-    return {"aaj": "आज", "kal": "कल", "parso": "परसों"}.get(
+    return {"aaj": "aaj", "kal": "kal", "parso": "parso"}.get(
         relative, date.fromisoformat(when).strftime("%d %b")
     )
 

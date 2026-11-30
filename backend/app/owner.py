@@ -187,18 +187,18 @@ def route(conn, intent, targets, text):
             text = (f"{number} ka rate {indian_number(line['rate'])} tha, bill {invoice['invoice_no']} "
                     f"mein {indian_number(invoice['rate'])} hai. Revised bill bhej do.")
             if v6:
-                text = (f"PO {number} की तय दर ₹{indian_number(line['rate'])}/{line['unit']} है। "
-                        f"बिल {invoice['invoice_no']} ठीक करके दोबारा भेज दीजिए।")
+                text = (f"PO {number} ka agreed rate ₹{indian_number(line['rate'])}/{line['unit']} hai. "
+                        f"Bill {invoice['invoice_no']} theek karke dobara bhej dijiye.")
                 if quantity_issue:
-                    text += (f" गेट पर {line['received_qty']:g} {line['unit']} प्राप्त है, "
-                             f"बिल में {invoice['qty']:g} {line['unit']} है। मात्रा भी ठीक कीजिए।")
+                    text += (f" Gate par {line['received_qty']:g} {line['unit']} receive hua hai, "
+                             f"bill mein {invoice['qty']:g} {line['unit']} hai. Quantity bhi theek kijiye.")
         elif intent == "urge_dispatch":
             due = hindi_date(line["due_date"], db.today(conn))
             text = f"{number} ke {item} aaj hi nikaal do, {due} line pe chahiye."
         elif v6 and item == "coil":
-            text = f"PO {number} की कॉइल निकल गई? गाड़ी नंबर भेज दीजिए।"
+            text = f"PO {number} ki coil nikal gayi? Gaadi number bhej dijiye."
         elif v6 and item == "nut":
-            text = f"PO {number} के नट कब निकलेंगे और कब पहुँचेंगे?"
+            text = f"PO {number} ke nut kab niklenge aur kab pahunchenge?"
         elif item == "coil":
             text = f"{number} wali {item} nikli? Gaadi number bhejna."
         else:
@@ -217,15 +217,15 @@ def route(conn, intent, targets, text):
         messages.append(db.message(conn, chat, " ".join(text for _, _, text in requests), sender="agent",
                                    meta={"po_numbers": numbers}))
         if intent == "request_revised_bill":
-            text = "गुप्ता से रिवाइज़्ड बिल माँग लिया है।" if v6 and chat == "gupta" else f"{chat.title()} se naya bill maanga hai."
+            text = "Gupta se revised bill maang liya hai." if v6 and chat == "gupta" else f"{chat.title()} se naya bill maanga hai."
             messages.append(db.message(conn, "owner", text))
     if intent == "ask_status" and outgoing:
         names = [chat.title() for chat in outgoing]
         vendors = " aur ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
         if v6:
-            labels = {"gupta": "गुप्ता", "sharma": "शर्मा", "patel": "पटेल"}
-            names = " और ".join(labels.get(chat, chat.title()) for chat in outgoing)
-            messages.append(db.message(conn, "owner", f"{names} से अपडेट माँगा है।"))
+            labels = {"gupta": "Gupta", "sharma": "Sharma", "patel": "Patel"}
+            names = " aur ".join(labels.get(chat, chat.title()) for chat in outgoing)
+            messages.append(db.message(conn, "owner", f"{names} se update maanga hai."))
         else:
             messages.append(db.message(conn, "owner", f"{vendors} se pooch raha hoon."))
-    return messages or [db.message(conn, "owner", "किस सप्लायर का कौन-सा PO? नंबर बताइए।" if v6 else "Kaunsa PO?")]
+    return messages or [db.message(conn, "owner", "Kis supplier ka kaunsa PO? Number bataiye." if v6 else "Kaunsa PO?")]

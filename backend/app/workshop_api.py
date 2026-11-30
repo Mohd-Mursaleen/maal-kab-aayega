@@ -131,7 +131,7 @@ def invoice(body: Invoice):
             fields = {"invoice_no": "G-118", "chat_id": "gupta", "po_number": 451, "item": "CR coil", "qty": body.qty, "unit": "kg", "rate": body.rate, "gst_percent": 18, "freight": 0, "date": db.today(conn), "image": "", "source": "supplied structured fields (not OCR)"}
             columns = list(fields)
             conn.execute(f"INSERT OR REPLACE INTO invoices ({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})", list(fields.values()))
-            db.owner_event(conn, "workshop-invoice", f"बिल G-118: {body.qty:g} kg × ₹{body.rate:g}/kg. दिए गए बिल के फ़ील्ड, फोटो OCR नहीं।", "document", {"source": fields["source"], "rate": body.rate, "qty": body.qty})
+            db.owner_event(conn, "workshop-invoice", f"Bill G-118: {body.qty:g} kg × ₹{body.rate:g}/kg. diye gaye bill fields, photo OCR nahi.", "document", {"source": fields["source"], "rate": body.rate, "qty": body.qty})
             ratecheck.check_invoice(conn, fields)
             handlers.refresh_summary(conn)
     return once(body.request_id, body.model_dump(exclude={"request_id"}), apply)
