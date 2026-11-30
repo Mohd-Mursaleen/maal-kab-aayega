@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/api': 'http://localhost:3000',
+      '/api': process.env.MKA_DEV_API || 'http://127.0.0.1:3000',
       '/media': 'http://localhost:3000',
     },
   },

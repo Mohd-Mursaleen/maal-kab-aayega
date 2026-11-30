@@ -77,3 +77,14 @@ def test_sizes(text, expected):
 )
 def test_vehicle_normalization(text, expected):
     assert vehicle_number(text) == expected
+
+
+@pytest.mark.parametrize("transcript", [
+    "Gaadi MH baarah A B chaar paanch do ek.",
+    "एम एच बारह ए बी चार पाँच दो एक।",
+    "एमएच १२ एबी ४५२१",
+    "MH 12 AB 4521",
+    "गाड़ी MH १२ A B चार पाँच 2 एक।",
+])
+def test_whisper_spoken_vehicle_number(transcript):
+    assert vehicle_number(transcript) == "MH12 AB 4521"

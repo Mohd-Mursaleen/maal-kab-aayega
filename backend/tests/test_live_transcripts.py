@@ -104,7 +104,7 @@ def test_letter_names_only_change_in_structured_identifiers():
     assert normalize_spoken(text) == text
 
 
-@pytest.mark.parametrize('sample', samples.all_samples(), ids=lambda s: s['id'])
+@pytest.mark.parametrize('sample', samples.legacy_samples() + samples.all_samples(), ids=lambda s: s['id'])
 @pytest.mark.parametrize('speak', [to_speech, to_speech_roman], ids=['dev', 'roman'])
 def test_every_spoken_manifest_sample_extracts_like_digits(sample, speak, context):
     ctx = context(sample['chat_id'])
@@ -121,7 +121,7 @@ def test_manifest_spoken_replies_and_board_match_digit_replay(client, speak):
     def replay(convert):
         client.post('/api/demo/reset').raise_for_status()
         turns = []
-        for sample in samples.all_samples():
+        for sample in samples.legacy_samples() + samples.all_samples():
             result = handlers.handle_turn(sample['chat_id'], convert(sample['transcript']),
                                           stt_confidence=0.2 if sample['id'] == '09_noise' else 1)
             # Forwarded messages preserve the user's exact transcript by design.
@@ -205,11 +205,11 @@ def test_whisper_coil_resolves_po_before_asking(transcript, context, client):
     assert result["intent"] == "delay"
     assert result["delay_date"] == "2026-11-30"
     assert result["items"][0]["item"] == "CR coil"
-    assert result["items"][0]["unit"] == "ton"
+    assert result["items"][0]["unit"] == "kg"
     response = handlers.handle_turn("gupta", transcript)
-    assert response["bot_messages"][0]["text"] == "PO 451: 2 ton coil Monday ko (due 27 se late). Sahi hai?"
+    assert response["bot_messages"][0]["text"] == "PO 451: 2000 kg coil Monday ko (due 27 se late). Sahi hai?"
     confirmed = handlers.handle_turn("gupta", "हाँ सर, सही है")
-    alert = next(message for message in confirmed["bot_messages"] if message["chat_id"] == "manager")
+    alert = next(message for message in confirmed["bot_messages"] if message["chat_id"] == "owner")
     assert alert["text"] == "Gupta Steel ka coil teen din late hai, Monday ko line 2 ruk sakti hai. Supplier ko call karun?"
     with db.get_conn() as conn:
         sheet = next(po for po in db.board(conn, "gupta") if po["po_number"] == 452)
@@ -274,19 +274,19 @@ def test_low_confidence_always_retries_in_hinglish(transcript, client):
 
 def test_units_and_language_in_answers(client):
     response = handlers.handle_turn("store", "आज कौनसा माल आना है?")
-    assert "Gupta Steel ke 2 ton coil" in response["bot_messages"][0]["text"]
+    assert "Gupta Steel ke 2000 kg coil" in response["bot_messages"][0]["text"]
     response = handlers.handle_turn("store", "what is coming today")
-    assert "Gupta Steel has 2 ton coil" in response["bot_messages"][0]["text"]
+    assert "Gupta Steel has 2000 kg coil" in response["bot_messages"][0]["text"]
 
 
 def test_normalization_retains_numeric_entities(context):
     result = extract("PO 451 के 2.5 टन कॉइल 2026-11-30 को निकलेगा", context("gupta"))
-    assert result["items"][0]["qty"] == 2.5
+    assert result["items"][0]["qty"] == 2500
     assert result["dispatch_date"] == "2026-11-30"
     assert romanize("P.O.448: 5,000 nut, कल 10:30 बजे!") == "p o 448 5000 nut kal 10:30 baje"
 
 
 def test_receipt_units_are_in_readback_and_shortage(client):
     response = handlers.handle_turn("store", "PO 451 ka coil aa gaya, 1.5 ton")
-    assert "1.5 ton coil receive" in response["bot_messages"][0]["text"]
-    assert "0.5 ton coil short" in response["bot_messages"][0]["text"]
+    assert "1500 kg coil receive" in response["bot_messages"][0]["text"]
+    assert "500 kg coil short" in response["bot_messages"][0]["text"]

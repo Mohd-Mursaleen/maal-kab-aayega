@@ -68,7 +68,7 @@ def live_provider() -> str:
 
 
 def speech_text(text: str) -> str:
-    return to_speech(text)
+    return to_speech(text, spell_unknown=True)
 
 
 def cache_path(text: str, speaker_id: str) -> Path:

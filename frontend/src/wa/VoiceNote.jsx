@@ -1,18 +1,33 @@
+import { useEffect, useRef, useState } from 'react'
 import Icon from '../Icons.jsx'
-import { playAudio, useAudio } from '../audio.js'
-import { messageKey } from '../api.js'
-import { clockTime } from '../useRecorder.js'
-import Avatar from './Avatar.jsx'
-export default function VoiceNote({ message }) {
-  const playback = useAudio()
-  const key = message.audioKey || messageKey(message)
-  const active = playback.key === key
-  const progress = active ? playback.progress : message.played ? 1 : 0
-  const playing = active && playback.playing
-  const duration = active ? playback.duration : message.duration || Math.max(2, (message.transcript || message.text || '').length * .055)
-  return <div className="wa-voice" data-target={message.target || undefined}>
-    <span className="wa-voice-avatar"><Avatar id={message.avatar || (message.sender === 'user' ? message.chat_id : 'bot')} name="Voice note sender" /><span className={progress > 0 ? 'wa-mic-played' : ''}><Icon name="mic" size={15} /></span></span>
-    <button className="wa-voice-play" aria-label={`${playing ? 'Pause' : 'Play'} voice note`} onClick={() => playAudio({ key, url: message.audio_url, text: message.transcript || message.text, speech_text: message.speech_text })}><Icon name={playing ? 'pause' : 'play'} size={25} /></button>
-    <div className="wa-voice-track"><div className="wa-wave" aria-hidden="true">{Array.from({ length: 40 }, (_, i) => <i key={i} style={{ height: 4 + (i * 13 + 7) % 17, background: i / 40 < progress ? '#53BDEB' : '#8696A0' }} />)}<span className="wa-scrub" style={{ left: `${progress * 100}%` }} /></div><span className="wa-duration">{clockTime(playing ? duration * progress : duration)}</span></div>
-  </div>
+
+export function durationLabel(seconds = 0) {
+  const whole = Math.max(0, Math.floor(seconds || 0))
+  return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0')
+}
+
+export function Waveform({ recording = false, seconds = 0 }) {
+  return <span aria-hidden="true" className={'voice-wave' + (recording ? ' recording' : '')}>
+    {[5, 11, 7, 18, 23, 13, 6, 15, 20, 10, 6, 14, 24, 19, 8, 13, 17, 7, 11, 5].map((height, i) =>
+      <i key={i} style={{ height: recording ? height * (.45 + .55 * Math.abs(Math.sin(seconds * 6 + i))) : height }}/>)}
+  </span>
+}
+
+export default function VoiceNote({ message, meta, capture, sampleUrls }) {
+  const [playing, setPlaying] = useState(false)
+  const player = useRef(null)
+  const src = message.audio_url || meta.audio_url || sampleUrls?.[meta.sample_id]
+  useEffect(() => () => player.current?.pause(), [])
+  function toggle() {
+    if (capture || !src) return
+    if (playing) { player.current.pause(); setPlaying(false); return }
+    player.current ||= new Audio(src)
+    player.current.onended = () => setPlaying(false)
+    player.current.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
+  }
+  return <>
+    <div className="voice-note"><button type="button" aria-label={playing ? 'Pause voice note' : 'Play voice note'} disabled={!src} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} size={20}/></button>
+      <Waveform/><time>{durationLabel(message.duration_s ?? meta.duration_s)}</time></div>
+    <p className="transcript-chip">{message.transcript || meta.transcript || message.text}</p>
+  </>
 }

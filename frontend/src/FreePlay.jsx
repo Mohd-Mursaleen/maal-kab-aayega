@@ -1,215 +1,216 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, dayLabel, messageKey, sampleUrl } from './api.js'
-import { playAudio, stopAudio } from './audio.js'
-import Icon from './Icons.jsx'
-import Phone from './Chat.jsx'
-import POBoard from './POBoard.jsx'
+import { useEffect, useRef, useState } from 'react'
+import StoryPhone from './story/StoryPhone.jsx'
+import { useStageScale } from './story/Story.jsx'
+import { readThread, sendDemoBill, sendToThread } from './freePlayThread.js'
+import { api } from './story/api.js'
+import { clipUrl, readSamples } from './story/timeline.js'
 
-export default function FreePlay() {
-  const [state, setState] = useState(null)
-  const [messages, setMessages] = useState({})
-  const [samples, setSamples] = useState([])
-  const [samplesError, setSamplesError] = useState(false)
-  const [open, setOpen] = useState(null)
-  const [boardOpen, setBoardOpen] = useState(false)
-  const [pending, setPending] = useState({})
-  const [optimistic, setOptimistic] = useState({})
-  const [notices, setNotices] = useState({})
-  const [latencies, setLatencies] = useState({})
-  const [flashes, setFlashes] = useState({})
-  const [connectionError, setConnectionError] = useState('')
-  const [demoAction, setDemoAction] = useState(null)
-  const [recordingOwner, setRecordingOwner] = useState(null)
-  const [toast, setToast] = useState('')
-  const snapshot = useRef(null)
-  const selected = useRef(open)
-  const sending = useRef(new Set())
-  const initialized = useRef(new Set())
-  const seen = useRef(new Set())
-  const played = useRef(new Set())
-  const interacted = useRef(false)
-  const pollBusy = useRef(false)
-  const refreshQueued = useRef(false)
-  const epoch = useRef(0)
-  const localSequence = useRef(0)
-  selected.current = open
+const supported = ['owner', 'gupta', 'sharma', 'patel', 'store']
+const note = 'Mic needs GROQ_API_KEY. Using a sample clip.'
+const resetNotice = 'Start a new Bihar scenario? This replaces the local chat and purchase-order history.'
+const stopTracks = stream => stream?.getTracks().forEach(track => track.stop())
 
-  const applyState = useCallback((next) => {
-    const previous = snapshot.current
-    if (previous) {
-      const oldLines = new Map(previous.pos.flatMap((po) => po.lines).map((line) => [line.id, JSON.stringify(line)]))
-      const changed = next.pos.flatMap((po) => po.lines).filter((line) => oldLines.get(line.id) !== JSON.stringify(line))
-      if (changed.length) setFlashes((current) => ({ ...current, ...Object.fromEntries(changed.map((line) => [line.id, Date.now()])) }))
-    }
-    snapshot.current = next
-    setState(next)
-  }, [])
+export default function FreePlay({ v6 = false }) {
+  const [s, set] = useState({ free: true, screen: 'chat', chat: 'owner', messages: {}, cards: [], draft: '' })
+  const patch = values => set(prev => ({ ...prev, ...values }))
+  const generation = useRef(0), recording = useRef(null), sending = useRef(false)
+  const savedNotes = useRef(new Map())
+  const scale = Math.min(1, useStageScale(418, 920))
+  const v6Active = s.snapshot?.scenario === 'v6'
+  const canCompose = !s.busy && (v6 ? v6Active && !s.loading && s.snapshot.chats.some(chat => chat.id === s.chat) : supported.includes(s.chat))
 
-  const autoplay = useCallback((message) => {
-    if (!interacted.current || !message || played.current.has(messageKey(message))) return
-    played.current.add(messageKey(message))
-    playAudio({ key: messageKey(message), url: message.audio_url, text: message.text, speech_text: message.speech_text, fallback: true }, { autoplay: true })
-  }, [])
-
-  const refresh = useCallback(async () => {
-    if (pollBusy.current) {
-      refreshQueued.current = true
-      return
-    }
-    pollBusy.current = true
-    const version = epoch.current
-    const chatIds = [...new Set([selected.current].filter(Boolean))].filter((id) => !sending.current.has(id))
-    try {
-      const results = await Promise.allSettled([api.state(), ...chatIds.map((id) => api.messages(id))])
-      if (epoch.current !== version) return
-      if (results[0].status === 'fulfilled') {
-        applyState(results[0].value)
-        setConnectionError(results.some((result) => result.status === 'rejected') ? 'Chat refresh nahi hua. Dobara connect ho raha hai…' : '')
-      } else setConnectionError('Backend se connection nahi ho paaya. Dobara connect ho raha hai…')
-      const updates = {}
-      const newBots = []
-      for (let index = 0; index < chatIds.length; index += 1) {
-        const result = results[index + 1]
-        const id = chatIds[index]
-        if (result.status !== 'fulfilled' || sending.current.has(id)) continue
-        updates[id] = result.value
-        for (const message of result.value) {
-          const key = messageKey(message)
-          if (initialized.current.has(id) && !seen.current.has(key) && message.sender === 'bot' && !['pinned', 'system'].includes(message.kind)) newBots.push(message)
-          seen.current.add(key)
-        }
-        initialized.current.add(id)
-      }
-      if (Object.keys(updates).length) setMessages((current) => ({ ...current, ...updates }))
-      if (newBots.length) autoplay(newBots.sort((a, b) => a.id - b.id).at(-1))
-    } finally {
-      pollBusy.current = false
-      if (refreshQueued.current) {
-        refreshQueued.current = false
-        refresh()
-      }
-    }
-  }, [applyState, autoplay])
-
-  const loadSamples = useCallback(() => {
-    setSamplesError(false)
-    api.samples().then(setSamples).catch(() => setSamplesError(true))
-  }, [])
-
-  useEffect(() => {
-    refresh()
-    loadSamples()
-    const interval = setInterval(() => {
-      refresh()
-      setFlashes((current) => {
-        const next = Object.fromEntries(Object.entries(current).filter(([, timestamp]) => Date.now() - timestamp < 3500))
-        return Object.keys(next).length === Object.keys(current).length ? current : next
-      })
-    }, 2000)
-    return () => { clearInterval(interval); stopAudio() }
-  }, [refresh, loadSamples])
-
-  useEffect(() => { refresh() }, [open, refresh])
-  useEffect(() => {
-    if (!toast) return
-    const timeout = setTimeout(() => setToast(''), 3300)
-    return () => clearTimeout(timeout)
-  }, [toast])
-
-  function notice(chatId, text) {
-    const message = { id: `local-${++localSequence.current}`, chat_id: chatId, created_at: new Date().toISOString(), kind: 'system', sender: 'bot', text }
-    setNotices((current) => ({ ...current, [chatId]: [...(current[chatId] || []), message] }))
+  function clearSavedNotes() {
+    for (const note of savedNotes.current.values()) if (note.audio_url?.startsWith('blob:')) URL.revokeObjectURL(note.audio_url)
+    savedNotes.current.clear()
   }
-
-  async function send(chatId, payload) {
-    if (sending.current.has(chatId) || demoAction) return
-    sending.current.add(chatId)
-    epoch.current += 1
-    setPending((current) => ({ ...current, [chatId]: true }))
-    const localUrl = payload.blob ? URL.createObjectURL(payload.blob) : null
-    const user = {
-      id: `sending-${++localSequence.current}`, chat_id: chatId, sender: 'user', kind: payload.text ? 'text' : 'voice',
-      text: payload.sample?.transcript || payload.text || 'Voice note bhej rahe hain…', transcript: payload.sample?.transcript ?? payload.text,
-      audio_url: payload.sample ? sampleUrl(payload.sample) : localUrl, created_at: new Date().toISOString(),
+  function finishRecording(send = false) {
+    const take = recording.current
+    if (!take) return
+    recording.current = null
+    clearInterval(take.timer)
+    take.send = send
+    if (take.recorder?.state === 'recording') {
+      if (send) { sending.current = true; patch({ busy: true }) }
+      take.recorder.stop()
     }
-    setOptimistic((current) => ({ ...current, [chatId]: user }))
+    stopTracks(take.stream)
+    patch({ micHeld: false, micSeconds: 0 })
+  }
+  function updateThread(tag, chat, { messages, ...values }) {
+    if (tag !== generation.current) return
+    set(prev => ({ ...prev, ...values, messages: messages ? { ...prev.messages, [chat]: messages.map(message => {
+      const note = savedNotes.current.get(message.id)
+      return note && note.created_at === message.created_at ? { ...message, ...note } : message
+    }) } : prev.messages }))
+  }
+  async function reloadThread(chat, tag = ++generation.current) {
+    patch({ error: '', reload: false })
+    updateThread(tag, chat, await readThread(chat))
+  }
+  async function reloadScenario(screen, chat, tag = ++generation.current) {
+    patch({ loading: true, error: '', reload: false })
     try {
-      const response = payload.text ? await api.text(chatId, payload.text) : await api.voice(chatId, payload)
-      const received = [response.user_message, ...response.bot_messages]
-      received.forEach((message) => seen.current.add(messageKey(message)))
-      setMessages((current) => {
-        const next = { ...current }
-        for (const message of received) {
-          next[message.chat_id] = [...(next[message.chat_id] || []).filter((old) => messageKey(old) !== messageKey(message)), message].sort((a, b) => a.id - b.id)
-        }
-        return next
-      })
-      setLatencies((current) => ({ ...current, ...Object.fromEntries(response.bot_messages.map((message) => [messageKey(message), response.latency_ms])) }))
-      if (response.pos_changed?.length) {
-        const lines = (snapshot.current?.pos || []).filter((po) => response.pos_changed.includes(po.po_number)).flatMap((po) => po.lines)
-        setFlashes((current) => ({ ...current, ...Object.fromEntries(lines.map((line) => [line.id, Date.now()])) }))
-      }
-      autoplay(response.bot_messages.filter((message) => message.chat_id === chatId && !['pinned', 'system'].includes(message.kind)).at(-1))
+      const snapshot = await api.state()
+      if (tag !== generation.current) return
+      patch({ snapshot })
+      if (screen === 'chat' && snapshot.scenario === 'v6') await reloadThread(chat, tag)
     } catch (error) {
-      notice(chatId, /demo mode/i.test(error.message) ? 'Demo mode: live audio needs GROQ_API_KEY. Sample clip bhejein.' : `Bheja nahi gaya: ${error.message}`)
+      if (tag === generation.current) patch({ error: error.message, reload: true })
     } finally {
-      sending.current.delete(chatId)
-      epoch.current += 1
-      setPending((current) => ({ ...current, [chatId]: false }))
-      setOptimistic((current) => ({ ...current, [chatId]: null }))
-      if (localUrl) URL.revokeObjectURL(localUrl)
-      refresh()
+      if (tag === generation.current) patch({ loading: false })
     }
   }
-
-  async function runDemo(action) {
-    if (demoAction || sending.current.size || recordingOwner) return
-    setDemoAction(action)
-    epoch.current += 1
-    stopAudio(true)
+  function navigate(screen, chat = s.chat) {
+    if (v6 && sending.current) return
+    const tag = ++generation.current
+    finishRecording()
+    sending.current = false
+    patch({ screen, chat, query: 'kal', draft: '', sampleNote: '', samplePicker: false, error: '', reload: false, busy: false })
+    if (v6) reloadScenario(screen, chat, tag)
+    else if (screen === 'chat' && supported.includes(chat)) reloadThread(chat, tag)
+  }
+  useEffect(() => {
+    let active = true
+    readSamples().then(entries => {
+      if (active) patch({ sampleUrls: Object.fromEntries(entries.map(e => [e.id, clipUrl(e.file, true)])) })
+    })
+    navigate('chat', 'owner')
+    return () => {
+      active = false
+      generation.current++
+      finishRecording()
+      clearSavedNotes()
+    }
+  }, [])
+  async function startV6() {
+    if (sending.current || s.loading || !window.confirm(resetNotice)) return
+    const tag = ++generation.current
+    finishRecording()
+    sending.current = true
+    patch({ busy: true, error: '', reload: false, samplePicker: false, sampleNote: '' })
     try {
-      const next = await api.demo(action)
-      if (action === 'reset') {
-        snapshot.current = null
-        setMessages({})
-        setNotices({})
-        setLatencies({})
-        setFlashes({})
-        initialized.current.clear()
-        seen.current.clear()
-        played.current.clear()
-      }
-      applyState(next)
-      setToast(action === 'reset' ? 'Demo reset' : `Aaj: ${dayLabel(next.demo_today)}`)
+      const snapshot = await api.reset('v6')
+      if (tag !== generation.current) return
+      clearSavedNotes()
+      patch({ snapshot, screen: 'chat', chat: 'owner', draft: '', messages: {} })
+      await reloadThread('owner', tag)
     } catch (error) {
-      setToast(`Demo update nahi hua: ${error.message}`)
+      if (tag === generation.current) patch({ error: error.message })
     } finally {
-      epoch.current += 1
-      setDemoAction(null)
-      refresh()
+      if (tag === generation.current) { sending.current = false; patch({ busy: false }) }
     }
   }
-
-  const chatMessages = (id) => [...(messages[id] || []), ...(notices[id] || []), ...(optimistic[id] ? [optimistic[id]] : [])].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (Number(a.id) || Infinity) - (Number(b.id) || Infinity))
-  const toolbarBusy = !!demoAction || Object.values(pending).some(Boolean) || !!recordingOwner
-  const phoneProps = () => {
-    const id = open
-    return {
-      chats: (state?.chats || []),
-      openId: id, onOpen: setOpen,
-      messages: chatMessages(id), latency: latencies, pinned: state?.pinned,
-      busy: !!pending[id] || !!demoAction, loading: !state,
-      demoMode: state?.demo_mode, samples: samples.filter((sample) => sample.chat_id === id), samplesError, onRetrySamples: loadSamples,
-      onSend: (payload) => send(id, payload), onNotice: (text) => notice(id, text),
-      recordingElsewhere: !!recordingOwner && recordingOwner !== id,
-      onRecording: (chatId, active) => setRecordingOwner((current) => active ? chatId : current === chatId ? null : current),
+  async function sendTurn(send, values) {
+    if (sending.current || !canCompose) return
+    const tag = ++generation.current
+    sending.current = true
+    patch({ ...values, busy: true, error: '', reload: false })
+    updateThread(tag, s.chat, await send(s.chat))
+    if (tag === generation.current) { sending.current = false; patch({ busy: false }) }
+  }
+  function sendText() {
+    if (s.draft.trim()) sendTurn(chat => sendToThread(chat, s.draft), { draft: '' })
+  }
+  async function sendVoice(payload, tag = ++generation.current) {
+    sending.current = true
+    patch({ busy: true, samplePicker: false, sampleNote: '', error: '', reload: false })
+    try {
+      const result = await api.voice('owner', payload)
+      if (tag !== generation.current) return
+      if (result.source === 'no_key') {
+        if (v6) {
+          patch({ samplePicker: true, sampleNote: 'Live transcription is unavailable. Your recording wasn’t saved. Choose a prerecorded sample or type a message.' })
+        } else {
+          const seen = sessionStorage.getItem('mka-mic-no-key')
+          sessionStorage.setItem('mka-mic-no-key', '1')
+          patch({ samplePicker: true, sampleNote: seen ? '' : note })
+        }
+        return
+      }
+      const message = { ...result.message, transcript: result.message.transcript || result.transcript }
+      if (!message.audio_url && payload.audio) message.audio_url = URL.createObjectURL(payload.audio)
+      if (payload.sample_id) message.meta = { ...message.meta, sample_id: payload.sample_id }
+      savedNotes.current.set(message.id, message)
+      set(prev => {
+        const thread = new Map((prev.messages.owner || []).map(m => [m.id, m]))
+        for (const m of [message, ...(result.owner_messages || [])]) thread.set(m.id, m)
+        return { ...prev, messages: { ...prev.messages, owner: [...thread.values()] } }
+      })
+      const thread = await readThread('owner')
+      if (thread.reload) thread.error = 'Voice note sent. ' + thread.error
+      updateThread(tag, 'owner', thread)
+    } catch (error) {
+      if (tag === generation.current) {
+        if (v6 && payload.audio) patch({ samplePicker: true, sampleNote: 'Couldn’t send the recording. Try again or choose a prerecorded sample.' })
+        else patch({ error: error.message })
+      }
+    } finally {
+      if (tag === generation.current) { sending.current = false; patch({ busy: false }) }
     }
   }
-
-  return <main className="free-play" onPointerDownCapture={() => { interacted.current = true }} onKeyDownCapture={() => { interacted.current = true }}>
-    <header className="play-header"><a href="/" className="story-brand"><img src="/img/av-bot.webp" width="32" height="32" alt="Maal Kab Aayega bot" /><strong>Maal Kab Aayega</strong></a><div className="play-toolbar"><a href="/">← Watch the story</a><button disabled={toolbarBusy} onClick={() => runDemo('reset')}><Icon name="reset" size={16} />{demoAction === 'reset' ? 'Resetting…' : 'Reset demo'}</button><button disabled={toolbarBusy} onClick={() => runDemo('simulate-tomorrow')}><Icon name="calendar" size={16} />Simulate tomorrow</button><button aria-expanded={boardOpen} aria-label="Toggle PO board drawer" onClick={() => setBoardOpen(!boardOpen)}><Icon name="truck" size={18} />PO board</button></div></header>
-    {connectionError && <div className="connection-error" role="status">{connectionError}</div>}
-    <div className={`play-workspace ${boardOpen ? 'drawer-open' : ''}`}><div className="play-intro"><span>THE FACTORY IS YOURS</span><h1>Bolo.<br />Confirm karo.<br />Hisaab tayyar.</h1><p>Choose a chat. Send a sample voice note, or hold the mic and speak in Hindi or Hinglish.</p><div className="play-mode">{state?.demo_mode ? 'demo mode (no API key)' : 'live: Whisper + LLM'}<br /><span>{dayLabel(state?.demo_today)}</span></div></div><div className="play-phone"><Phone {...phoneProps()} /></div><aside className="play-board-drawer" aria-label="PO board drawer" hidden={!boardOpen}><button className="drawer-close" aria-label="Close PO board" onClick={() => setBoardOpen(false)}><Icon name="close" /></button><POBoard pos={state?.pos || []} today={state?.demo_today} flashes={flashes} loading={!state} /></aside></div>
-    {toast && <div className="toast" role="status">{toast}</div>}
+  async function startRecording() {
+    if (recording.current || sending.current || s.samplePicker || !canCompose) return
+    if (!v6 && sessionStorage.getItem('mka-mic-no-key')) { patch({ samplePicker: true }); return }
+    const take = { tag: ++generation.current }
+    recording.current = take
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('Microphone unavailable')
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (recording.current !== take) { stopTracks(stream); return }
+      take.stream = stream
+      const recorder = take.recorder = new MediaRecorder(stream)
+      const chunks = []
+      recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data) }
+      recorder.onstop = () => {
+        if (take.send && take.tag === generation.current)
+          sendVoice({ audio: new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type }) }, take.tag)
+      }
+      recorder.onerror = () => {
+        if (recording.current === take) {
+          finishRecording()
+          const message = 'Recording interrupted. Choose a sample or try again.'
+          patch(v6 ? { sampleNote: message, samplePicker: true } : { error: message, samplePicker: true })
+        }
+      }
+      recorder.start()
+      patch({ micHeld: true, micSeconds: 0, error: '' })
+      const start = performance.now()
+      take.timer = setInterval(() => patch({ micSeconds: (performance.now() - start) / 1000 }), 100)
+    } catch (error) {
+      if (recording.current === take) {
+        finishRecording()
+        patch(v6 ? { sampleNote: 'Microphone unavailable. Check browser permissions, choose a prerecorded sample, or type a message.', samplePicker: true }
+          : { error: error.message, samplePicker: true })
+      }
+    }
+  }
+  const phone = <StoryPhone state={v6 ? { ...s, v6, chats: s.snapshot?.chats, demoToday: s.snapshot?.demo_today } : s}
+    actions={{ openChat: chat => navigate('chat', chat), back: () => navigate('list'), search: () => navigate('search'),
+      composer: { interactive: canCompose, onDraft: draft => patch({ draft }), onSend: sendText,
+        onHold: startRecording, onLift: () => finishRecording(true), onCancel: () => finishRecording(),
+        onSample: sample_id => { if (!sending.current && canCompose) sendVoice({ sample_id }) },
+        onDismiss: () => patch({ samplePicker: false, sampleNote: '' }),
+        onChooseSample: v6 && s.chat === 'owner' ? () => {
+          finishRecording()
+          patch({ samplePicker: true, sampleNote: '' })
+        } : undefined,
+        onSendBill: v6 && s.chat === 'gupta' ? () => sendTurn(sendDemoBill) : undefined } }}/>
+  const problem = s.error && <p className={v6 && !v6Active ? undefined : 'free-error'} role="alert">{s.error} {s.reload && <button onClick={() => v6 ? reloadScenario(s.screen, s.chat) : reloadThread(s.chat)}>{v6 ? 'Retry loading' : 'Reload thread'}</button>}</p>
+  if (v6) return <main className="munshi-play">
+    <header className="munshi-play-bar">
+      <a href="/" aria-label="Munshi home">Munshi</a>
+      {v6Active && <button disabled={s.busy || s.loading} onClick={startV6}>Start a new v6 scenario</button>}
+    </header>
+    {v6Active ? <div className="munshi-device">{phone}{problem}</div> : <section className="munshi-start">
+      <h1>Bihar cupboard workshop</h1>
+      {s.snapshot ? <>
+        <p>The local server has the legacy Pune scenario. Starting Bihar replaces its chat and purchase-order history.</p>
+        <button className="munshi-primary" disabled={s.busy || s.loading} onClick={startV6}>Start a new v6 scenario</button>
+      </> : !s.error && <p role="status">Loading the local demo…</p>}
+      {problem}
+    </section>}
   </main>
+  return <main className="free-play"><div className="free-phone" style={{ transform: 'translate(-50%, -50%) scale(' + scale + ')' }}>
+    {phone}{problem}
+  </div><a href="/story" className="back-story">← Story</a></main>
 }

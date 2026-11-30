@@ -3,9 +3,9 @@
 from datetime import date, timedelta
 from time import perf_counter
 
-from . import db, llm, tts
+from . import db, dispatch, llm, owner, ratecheck, story, tts, vendor
 from .dates import hindi_date
-from .extractor import extract, item_name, romanize
+from .extractor import PO_RE, extract, item_name, romanize
 from .numbers import hindi_number
 
 
@@ -23,49 +23,25 @@ def reply(conn, chat_id, text, *, kind="text", meta=None):
 
 
 def refresh_summary(conn):
-    today = db.today(conn)
-    due, delayed = [], []
-    # Bills remain pending across dates and receipt/dispatch status changes.
-    invoices = [
-        str(po["po_number"])
-        for po in db.query(
-            conn,
-            "SELECT po_number FROM pos p WHERE EXISTS "
-            "(SELECT 1 FROM po_lines l WHERE l.po_number=p.po_number "
-            "AND l.invoice_status='pending') ORDER BY p.due_date,p.po_number",
-        )
-    ]
-    for po in db.board(conn):
-        for line in po["lines"]:
-            label = f"PO {po['po_number']} {po['supplier']} {item_name(line['item'])}"
-            if line["due_date"] == today and line["status"] != "received":
-                due.append(
-                    label + (f" ({line['eta_note']})" if line["eta_note"] else "")
-                )
-            if line["status"] == "delayed":
-                delayed.append(label)
-    text = (
-        f"Aaj ({today})\nDue aaj: {', '.join(due) or 'koi nahi'}\n"
-        f"Delayed: {', '.join(delayed) or 'koi nahi'}\nBill pending: {', '.join(invoices) or 'koi nahi'}"
-    )
+    text = dispatch.summary(conn) if db.is_v6(conn) else vendor.summary(conn)
     existing = db.one(
-        conn, "SELECT id FROM messages WHERE chat_id='manager' AND kind='pinned'"
+        conn, "SELECT id FROM messages WHERE chat_id='owner' AND kind='pinned'"
     )
     if existing:
         conn.execute("UPDATE messages SET text=?,speech_text=? WHERE id=?", (text, tts.speech_text(text), existing["id"]))
     else:
-        reply(conn, "manager", text, kind="pinned")
+        reply(conn, "owner", text, kind="pinned")
 
 
 def _eta(line, today, english=False):
-    when = line["dispatch_date"] or line["due_date"]
+    when = line.get("arrival_date") or line["dispatch_date"] or line["due_date"]
     if english:
         relative = {0: "today", 1: "tomorrow", 2: "day after tomorrow"}.get(
             (date.fromisoformat(when) - date.fromisoformat(today)).days, when
         )
     else:
         relative = hindi_date(when, today)
-    eta = line["eta_note"]
+    eta = None if line.get("arrival_date") else line["eta_note"]
     if eta:
         relative += " " + eta
     return relative
@@ -105,7 +81,7 @@ def answer_question(conn, extraction):
                 if english
                 else "Kaunse supplier ya item ka maal?"
             )
-        if not any(line["dispatch_date"] for po in selected for line in po["lines"]):
+        if not any(line["dispatch_date"] or line["arrival_date"] for po in selected for line in po["lines"]):
             return (
                 "No dispatch date yet."
                 if english
@@ -118,7 +94,7 @@ def answer_question(conn, extraction):
         for line in po["lines"]:
             if line["status"] == "received":
                 continue
-            when = line["dispatch_date"] or line["due_date"]
+            when = line.get("arrival_date") or line["dispatch_date"] or line["due_date"]
             if intent == "question_today" and when > limit and line["due_date"] > today:
                 continue
             if intent == "question_supplier_eta":
@@ -172,15 +148,6 @@ def _choose_po(pos, extraction):
     ]
     candidates = matched or pos
     return candidates[0] if len(candidates) == 1 else None
-
-
-def _which_po(conn, chat_id, pos, extraction, english):
-    candidates = [po["po_number"] for po in pos[:2]]
-    db.set_pending(
-        conn, chat_id, "which_po", {"extraction": extraction, "candidates": candidates}
-    )
-    choices = (" or " if english else " ya ").join(map(str, candidates))
-    return f"Which PO, {choices}?" if english else f"Kaunsa wala, {choices}?"
 
 
 def _proposal(pos, extraction):
@@ -290,7 +257,7 @@ def _delay_alert(conn, update, line, english):
         text += " Supplier ko call karun?"
     return reply(
         conn,
-        "manager",
+        "owner",
         text,
         kind="alert",
         meta={"po_number": update["po_number"], "delay_days": days},
@@ -310,23 +277,8 @@ def _apply(conn, proposal):
             )
             if status == "delayed":
                 alerts.append(_delay_alert(conn, update, line, english))
-        _save_logistics(conn, update["po_number"], update)
+        vendor.save_logistics(conn, update["po_number"], update)
     return [alert for alert in alerts if alert]
-
-
-def _save_logistics(conn, po_number, extraction):
-    for field in ("vehicle_number", "invoice_status", "invoice_note"):
-        if extraction.get(field) is not None:
-            conn.execute(
-                f"UPDATE po_lines SET {field}=? WHERE po_number=?",
-                (extraction[field], po_number),
-            )
-    po = db.one(conn, "SELECT chat_id FROM pos WHERE po_number=?", (po_number,))
-    if po:
-        conn.execute(
-            "INSERT OR REPLACE INTO state VALUES (?,?)",
-            (f"last_updated_po:{po['chat_id']}", str(po_number)),
-        )
 
 
 def _confirm(conn, chat_id, proposal, today):
@@ -380,7 +332,7 @@ def _confirm(conn, chat_id, proposal, today):
             alerts.append(
                 reply(
                     conn,
-                    "manager",
+                    "owner",
                     f"{update['supplier']}: {item_name(line['item'])} pehle {old} ko tha, ab {new} ko.",
                     meta={"po_number": update["po_number"]},
                 )
@@ -404,20 +356,25 @@ def _received(conn, chat_id, pos, extraction):
                 else "Kaunsa PO receive hua? PO number bataiye.",
             )
         ]
-    items = extraction.get("items")
-    line = next(
-        (
-            line
-            for line in po["lines"]
-            if items and item_name(line["item"]) == item_name(items[0]["item"])
-        ),
-        max(po["lines"], key=lambda line: line["qty"]),
-    )
+    items = {item["item"] for item in extraction["items"]}
+    lines = [line for line in po["lines"] if not items or line["item"] in items]
+    if len(lines) != 1:
+        choices = " / ".join(item_name(line["item"]) for line in po["lines"])
+        return [reply(conn, chat_id, f"PO {po['po_number']}: {choices}?")]
+    line = lines[0]
+    v6 = db.is_v6(conn)
+    if v6 and line["unit"] == "kg" and extraction["received_qty"] is None:
+        return [reply(conn, chat_id, f"PO {po['po_number']} का तोल कितने किलो है?")]
     received = (
         extraction["received_qty"]
         if extraction["received_qty"] is not None
         else line["qty"]
     )
+    unit = extraction.get("received_unit")
+    if unit == "ton" and line["unit"] == "kg" and extraction["received_qty"] is not None:
+        received *= 1000
+    elif unit and unit != line["unit"]:
+        return [reply(conn, chat_id, f"PO {po['po_number']}: {line['item']} ki quantity {line['unit']} mein bataiye?")]
     short = max(0, line["qty"] - received)
     conn.execute(
         "UPDATE po_lines SET received_qty=?,short_qty=?,status='received' WHERE id=?",
@@ -425,6 +382,7 @@ def _received(conn, chat_id, pos, extraction):
     )
     text = f"PO {po['po_number']} {'received' if english else 'ke'} {item_quantity(received, line)} receive."
     alerts = []
+    short_key = f"gate-short:{line['id']}"
     if short:
         text += (
             f" {item_quantity(short, line)} short; notify {po['supplier'].split()[0]}?"
@@ -432,24 +390,37 @@ def _received(conn, chat_id, pos, extraction):
             else f" {item_quantity(short, line)} short hai, {po['supplier'].split()[0]} ko bata doon?"
         )
         alerts.append(
-            reply(
+            db.owner_event(
                 conn,
-                "manager",
+                short_key,
                 f"PO {po['po_number']} ({po['supplier']}): {item_quantity(short, line)} short receive hua.",
                 kind="alert",
                 meta={"po_number": po["po_number"], "short_qty": short},
             )
         )
+    else:
+        conn.execute("DELETE FROM messages WHERE event_key=?", (short_key,))
+    if line["unit"] == "kg":
+        owner_text = (f"{po['chat_id'].title()} {po['po_number']}: {item_name(line['item'])} aa gayi. "
+                      f"Tol ka parcha: {ratecheck.indian_number(received)} kg.")
+        meta = {"po_number": po["po_number"]}
+        if v6 and po["po_number"] == story.COIL_PO:
+            owner_text = f"गुप्ता की कॉइल गेट पर आ गई। तोल में {ratecheck.indian_number(received)} किलो।"
+            text = f"PO {po['po_number']} की कॉइल दर्ज हुई। तोल में {ratecheck.indian_number(received)} किलो।"
+            meta.update(received_qty=received, short_qty=short, received_date=db.today(conn))
+        alerts.append(db.owner_event(conn, f"weight:{line['id']}", owner_text, "text", meta))
+    for invoice in db.query(conn, "SELECT * FROM invoices WHERE po_number=? AND item=?", (po["po_number"], line["item"])):
+        alerts.extend(ratecheck.check_invoice(conn, invoice))
     return [reply(conn, chat_id, text), *alerts]
 
 
-def _process(conn, chat, extraction, stt_confidence):
+def _process(conn, chat, extraction, stt_confidence, direct=False, *, v6=False, message=None):
     chat_id = chat["id"]
     today = db.today(conn)
     pending = db.pending(conn, chat_id)
     english = extraction["language"] == "en"
     intent = extraction["intent"]
-    if stt_confidence < 0.45 or intent == "unclear":
+    if stt_confidence < 0.45 or (intent == "unclear" and not direct):
         return [
             reply(
                 conn,
@@ -457,14 +428,32 @@ def _process(conn, chat, extraction, stt_confidence):
                 "Awaaz saaf nahi aayi, ek baar phir bolna?",
             )
         ]
+    if v6 and chat_id == story.VIKRAM[0]:
+        return dispatch.promise(conn, message, extraction)
+    if direct and chat_id == "owner":
+        from .workflow import owner_turn
+        handled = owner_turn(conn, extraction["raw"], stt_confidence)
+        if handled is not None:
+            return handled
+        board = db.board(conn)
+        known = {po["po_number"] for po in board}
+        for number in PO_RE.findall(romanize(extraction["raw"])):
+            if int(number) not in known:
+                return [reply(conn, chat_id, f"PO {number} nahi mila. Sahi PO number kya hai?")]
+        intent, targets = owner.parse_owner(extraction["raw"], board, intent, v6=v6)
+        question = extraction["intent"]
+        extraction["intent"] = intent
+        if intent != "question":
+            return owner.route(conn, intent, targets, extraction["raw"])
+        intent = question
     if intent.startswith("question_"):
-        return [reply(conn, chat_id, answer_question(conn, extraction))]
+        return [reply(conn, chat_id, answer_question(conn, {**extraction, "intent": intent}))]
     pos = db.board(
-        conn, chat_id if chat["kind"] == "supplier" else None, open_only=True
+        conn, chat_id if chat["kind"] == "vendor" else None, open_only=True
     )
-    if intent == "received" and chat["kind"] in ("storekeeper", "manager"):
-        return _received(conn, chat_id, pos, extraction)
-    if chat["kind"] != "supplier":
+    if intent == "received" and chat["kind"] in ("store", "owner"):
+        return _received(conn, chat_id, db.board(conn), extraction)
+    if chat["kind"] != "vendor":
         return [
             reply(
                 conn,
@@ -474,24 +463,11 @@ def _process(conn, chat, extraction, stt_confidence):
                 else "Main PO updates, delays aur bills track karta hoon. Pooch lijiye: aaj kaunsa maal aana hai?",
             )
         ]
-    if intent == "off_topic":
-        forwarded = reply(
-            conn,
-            "manager",
-            f"{chat['name']}: {extraction['raw']}",
-            meta={"forwarded_from": chat_id},
-        )
-        return [
-            reply(
-                conn,
-                chat_id,
-                "Forwarded to the purchase manager."
-                if english
-                else "Message purchase manager ko bhej diya.",
-            ),
-            forwarded,
-        ]
-    if pending and pending["kind"] == "which_po":
+    denied = vendor.NEGATED_DEPARTURE.search(romanize(extraction["raw"]))
+    if denied:
+        # A new denial supersedes any pending departure.
+        db.clear_pending(conn, chat_id)
+    elif pending and pending["kind"] == "which_po":
         payload = pending["payload"]
         raw = extraction["raw"].lower().strip(" .!")
         number = extraction.get("po_number") or (int(raw) if raw.isdigit() else None)
@@ -502,14 +478,38 @@ def _process(conn, chat, extraction, stt_confidence):
         if number in payload["candidates"]:
             extraction = {**payload["extraction"], "po_number": number}
             intent = extraction["intent"]
+            denied = vendor.NEGATED_DEPARTURE.search(romanize(extraction["raw"]))
         elif intent not in ("supplier_update", "delay"):
             return [
                 reply(
                     conn,
                     chat_id,
-                    _which_po(conn, chat_id, pos, payload["extraction"], english),
+                    vendor.which_po(conn, chat_id, pos, payload["extraction"], english),
                 )
             ]
+    if denied and not extraction.get("invoice_status"):
+        return [reply(conn, chat_id, "Gaadi abhi nahi nikli.")]
+    if direct or denied:
+        saved = vendor.save(conn, chat_id, extraction, pos, invoice_only=bool(denied))
+        if saved is not None:
+            return saved
+    if intent == "off_topic":
+        forwarded = reply(
+            conn,
+            "owner",
+            f"{chat['name']}: {extraction['raw']}",
+            meta={"forwarded_from": chat_id},
+        )
+        return [
+            reply(
+                conn,
+                chat_id,
+                "Forwarded to the owner."
+                if english
+                else "Message owner ko bhej diya.",
+            ),
+            forwarded,
+        ]
     if intent == "confirm_yes" and pending and pending["kind"] == "confirm":
         proposal = pending["payload"]
         alerts = _apply(conn, proposal)
@@ -590,10 +590,10 @@ def _process(conn, chat, extraction, stt_confidence):
         )
         if not numbers:
             return [
-                reply(conn, chat_id, _which_po(conn, chat_id, pos, extraction, english))
+                reply(conn, chat_id, vendor.which_po(conn, chat_id, pos, extraction, english))
             ]
         for number in numbers:
-            _save_logistics(conn, number, extraction)
+            vendor.save_logistics(conn, number, extraction)
         db.clear_pending(conn, chat_id)
         parts = []
         if extraction["vehicle_number"]:
@@ -630,7 +630,7 @@ def _process(conn, chat, extraction, stt_confidence):
                     )
                 ]
             return [
-                reply(conn, chat_id, _which_po(conn, chat_id, pos, extraction, english))
+                reply(conn, chat_id, vendor.which_po(conn, chat_id, pos, extraction, english))
             ]
         return _confirm(conn, chat_id, proposal, today)
     return [
@@ -643,7 +643,7 @@ def _process(conn, chat, extraction, stt_confidence):
 
 
 def handle_turn(
-    chat_id, transcript, stt_confidence=1.0, source="typed", audio_url=None
+    chat_id, transcript, stt_confidence=1.0, source="typed", audio_url=None, *, direct=False, sample=False, duration_s=None
 ):
     start = perf_counter()
     with db.get_conn() as conn:
@@ -658,38 +658,58 @@ def handle_turn(
             kind="voice" if source != "typed" else "text",
             transcript=transcript,
             audio_url=audio_url,
-            meta={"source": source, "stt_confidence": stt_confidence},
+            duration_s=duration_s,
+            meta={"source": source, "stt_confidence": stt_confidence, **({"sample": True} if sample else {})},
         )
+        v6 = db.is_v6(conn)
         before = db.board(conn)
         context = {
             "demo_today": db.today(conn),
             "chat_kind": chat["kind"],
-            "open_pos": db.board(
-                conn, chat_id if chat["kind"] == "supplier" else None, open_only=True
-            ),
+            # Gate corrections may name an item even after every line was received.
+            "open_pos": db.board(conn, chat_id, open_only=True) if chat["kind"] == "vendor" else before,
             "pending": db.pending(conn, chat_id),
         }
         extraction = (
             llm.extract_with_fallback(transcript, context)
-            if stt_confidence >= 0.45
+            if not v6 and stt_confidence >= 0.45 and not (direct and chat_id == "owner")
             else extract(transcript, context)
         )
+        if chat["kind"] == "vendor":
+            from . import workflow
+            if workflow.get(conn, "enabled"):
+                workflow.refine_supplier_dates(extraction, db.today(conn))
         if stt_confidence < 0.45:
             extraction.update(intent="unclear", confidence=0.2, received_qty=None)
-        messages = _process(conn, chat, extraction, stt_confidence)
+        messages = _process(conn, chat, extraction, stt_confidence, direct, v6=v6, message=user)
         after = db.board(conn)
         changed = [po["po_number"] for old, po in zip(before, after) if old != po]
-        if changed:
+        if v6 or changed or (direct and chat["kind"] == "vendor"):
             refresh_summary(conn)
+    if not v6:
+        attach_audio(messages, voice_bubbles=not direct)
+    return {
+        "user_message": user,
+        "bot_messages": messages,
+        "extraction": extraction,
+        "routed": [{"chat_id": m["chat_id"], "text": m["text"]} for m in messages if m["sender"] == "agent"],
+        "owner_messages": [m for m in messages if m["chat_id"] == "owner"],
+        "pos_changed": changed,
+        "latency_ms": round((perf_counter() - start) * 1000),
+        "source": source,
+    }
+
+
+def attach_audio(messages, *, voice_bubbles=False):
     # Network TTS runs after the transaction, so other chats can read/write meanwhile.
     tts_deadline = perf_counter() + 6
     for message in messages:
         audio = tts.speak_hindi(
-            message["text"], timeout=max(0, tts_deadline - perf_counter())
+            message["speech_text"], timeout=max(0, tts_deadline - perf_counter())
         )
         if audio:
             message["audio_url"] = audio
-            if message["kind"] == "text" and message["meta_json"] == "{}":
+            if voice_bubbles and message["kind"] == "text" and message["meta_json"] == "{}":
                 message["kind"] = "voice"
             with db.get_conn() as conn:
                 conn.execute(
@@ -702,15 +722,6 @@ def handle_turn(
                         message["text"],
                     ),
                 )
-    return {
-        "user_message": user,
-        "bot_messages": messages,
-        "extraction": extraction,
-        "pos_changed": changed,
-        "latency_ms": round((perf_counter() - start) * 1000),
-        "source": source,
-    }
-
 
 def handle(chat_id, transcript, stt_confidence=1.0, source="typed") -> list[dict]:
     return handle_turn(chat_id, transcript, stt_confidence, source)["bot_messages"]
@@ -725,5 +736,5 @@ def simulate_tomorrow():
             (today,),
         )
         refresh_summary(conn)
-        reply(conn, "manager", f"Simulated: aaj {today} hai.", kind="system")
+        reply(conn, "owner", f"Simulated: aaj {today} hai.", kind="system")
         return db.snapshot(conn)

@@ -22,5 +22,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
 COPY --from=frontend-build /frontend/dist /app/frontend/dist
 
+RUN chmod -R a+rX /app/backend /app/frontend \
+    && useradd --create-home app \
+    && mkdir -p /app/backend/data /app/backend/media \
+    && chown -R app:app /app/backend/data
+USER app
+
 EXPOSE 3000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "3000"]

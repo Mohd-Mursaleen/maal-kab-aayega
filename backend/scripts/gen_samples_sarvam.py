@@ -37,7 +37,7 @@ def main():
         raise SystemExit("Load SARVAM_API_KEY before generating samples.")
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         raise SystemExit("Sample generation requires ffmpeg and ffprobe.")
-    manifest = samples.all_samples()
+    manifest = samples.legacy_samples()
     for sample in manifest:
         sample["speech_text"] = speech.to_speech(sample["transcript"])
     planned_chars = sum(len(s["speech_text"]) for s in manifest if s["id"] != "09_noise")
@@ -66,7 +66,7 @@ def main():
         generated += 1
         print(f"Generated {generated}: {sample['file']}", flush=True)
     durations = [validate_clip(samples.SAMPLES_DIR / sample["file"]) for sample in manifest]
-    manifest_path = samples.SAMPLES_DIR / "manifest.json"
+    manifest_path = samples.SAMPLES_DIR / "legacy_manifest.json"
     lines = [json.dumps(sample, ensure_ascii=False, separators=(",", ":")) for sample in manifest]
     manifest_path.write_text("[\n  " + ",\n  ".join(lines) + "\n]\n")
     size = sum((samples.SAMPLES_DIR / sample["file"]).stat().st_size

@@ -1,0 +1,43 @@
+.v6-capture {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #0b0f14;
+  color: #f0f2f5;
+}
+.v6-capture .v6-replay-start { margin: 0; padding: 24px; }
+.v6-replay-start button:disabled { opacity: .6; cursor: default; }
+.v6-replay-start a { display: block; width: fit-content; margin-top: 18px; color: inherit; text-underline-offset: 4px; }
+.v6-capture .wa-device {
+  width: min(440px, 100vw);
+  height: min(900px, 100dvh);
+  will-change: auto;
+}
+.v6-capture .wa-bezel, .v6-capture .wa-screen { width: 100%; height: 100%; }
+.v6-capture .wa-chat-header { padding-inline: 10px 12px; gap: 12px; }
+.v6-capture .wa-contact strong { font-size: 21px; }
+.v6-capture .wa-contact span:empty { display: none; }
+.v6-capture .wa-messages { padding: 18px 15px 15px; gap: 9px; scrollbar-width: none; }
+.v6-capture .wa-date { font-size: 14px; margin-bottom: 5px; }
+.v6-capture .wa-bubble { max-width: 91%; padding: 10px 11px 6px; border-radius: 9px; }
+.v6-capture .wa-text { font-size: 21px; line-height: 1.46; }
+.v6-capture .transcript-chip { font-size: 19px; line-height: 1.45; }
+.v6-capture .wa-meta:empty { display: none; }
+.v6-capture .recording-label { margin-right: auto; font: 400 12px/1.5 Roboto, system-ui, sans-serif; }
+.v6-capture .wa-alert-title, .v6-capture .summary-title { font-size: 15px; }
+.v6-capture [data-kind="pinned"] { max-width: 96%; padding: 13px 14px; }
+.v6-capture .sheet { padding: 19px 16px; min-height: 0; }
+.v6-capture .sheet th, .v6-capture .doc-source { font-size: 14px; }
+.v6-capture .sheet td, .v6-capture .difference p { font-size: 17px; }
+.v6-capture .viewer-header, .v6-capture .paper-vendor { font-size: 17px; }
+.v6-capture .bill-fields { display: grid; gap: 0; margin-top: 22px; }
+.v6-capture .bill-fields div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid #dfe5da;
+  padding: 12px 0;
+  font-size: 19px;
+}
+.v6-capture .bill-fields dd { margin: 0; font-weight: 500; }

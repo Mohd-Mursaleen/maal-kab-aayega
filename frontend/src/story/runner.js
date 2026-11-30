@@ -1,319 +1,154 @@
-import { api, formatNumber, messageKey, sampleUrl } from '../api.js'
-import { pauseAudio, playUrl, resumeAudio, stopAudio, unlockAudio } from '../audio.js'
-import { AUTO_GAP_MS, chapters, introChats } from './script.js'
+import { api } from './api.js'
+import { bindManifest, clipUrl, makeTimeline, readMedia, rounded } from './timeline.js'
 
-const clone = (value) => JSON.parse(JSON.stringify(value))
-const cancelled = () => new DOMException('Chapter cancelled', 'AbortError')
-const empty = () => ({ chapterIndex: 0, status: 'loading', phones: {}, board: { show: false, highlight: [] }, data: null, flashes: {}, caption: { text: chapters[0].caption, sub: chapters[0].sub }, callouts: [], chips: [], inbox: clone(introChats), title: false, closing: false, auto: true, toast: '', health: null, latency: null, navigating: false })
+export function comparison(pos, invoice) {
+  const po = pos.find(p => Number(p.po_number) === Number(invoice?.po_number))
+  const line = po?.lines.find(l => l.item.toLowerCase() === invoice.item.toLowerCase() && l.unit === invoice.unit)
+  if (!line) throw new Error('The invoice has no corresponding purchase order line.')
+  const rate = Number(line.rate ?? line.basic_rate ?? line.unit_rate)
+  const bill = Number(invoice.rate)
+  const qty = Number(line.status === 'received' || line.received_qty > 0 ? line.received_qty : invoice.qty)
+  if (![rate, bill, qty].every(Number.isFinite)) throw new Error('Missing rate or quantity in the document response.')
+  const delta = bill - rate
+  return { po, line, rate, bill, qty, delta, excess: delta * qty }
+}
 
-// Mutations are memoized independently from chapter playback. Cancelling animation never
-// cancels an already accepted server turn; snapping awaits that SAME promise.
-export class StoryRunner {
-  state = empty()
-  listeners = new Set()
-  snapshots = new Map()
-  turns = new Map()
-  samples = []
-  context = null
-  cursor = 0
-  pendingWrites = new Set()
-  liveOverrides = new Map()
-  runId = 0
-  disposed = false
-  subscribe = (fn) => { this.listeners.add(fn); return () => this.listeners.delete(fn) }
-  getSnapshot = () => this.state
-  patch(patch) { if (!this.disposed) { this.state = { ...this.state, ...patch }; this.listeners.forEach((fn) => fn()) } }
-  phone(id, patch) { this.patch({ phones: { ...this.state.phones, [id]: { messages: [], ...this.state.phones[id], ...patch } } }) }
-  add(id, message) {
-    const current = this.state.phones[id] || { messages: [] }
-    const messages = current.messages.filter((old) => old.id !== message.id)
-    this.phone(id, { messages: [...messages, { chat_id: id, ...message, time: '10:42' }] })
+const chatIds = ['owner', 'gupta', 'sharma', 'patel', 'store']
+async function readSnapshot(previous, chats, savedVoice) {
+  const [pos, threads] = await Promise.all([api.pos(), Promise.all([...new Set(chats)].map(async chat => {
+    const messages = await api.messages(chat)
+    return [chat, messages.map(m => savedVoice.has(m.id) ? { ...m, ...savedVoice.get(m.id) } : m)]
+  }))])
+  return { pos, messages: { ...previous.messages, ...Object.fromEntries(threads) } }
+}
+
+export async function replayStory() {
+  await api.reset()
+  const steps = bindManifest(await api.manifest())
+  const voices = new Map()
+  const [media, initial] = await Promise.all([readMedia(), readSnapshot({}, chatIds, voices)])
+  const turns = []
+  let previous = initial
+  for (const step of steps) {
+    const result = await api.step(step)
+    if (!result.message || result.source === 'no_key') throw new Error('No saved message for ' + step.id)
+    if (step.call !== 'document') {
+      const sample = media.samples.find(s => s.id === step.payload.sample_id)
+      voices.set(result.message.id, {
+        ...result.message, transcript: result.message.transcript || result.transcript,
+        audio_url: result.message.audio_url || clipUrl(sample?.file, true),
+      })
+    }
+    const snapshot = await readSnapshot(previous, ['owner', step.chat, ...(result.routed || []).map(m => m.chat_id)], voices)
+    turns.push({ step, result, snapshot })
+    previous = snapshot
   }
-  check(ctx) { if (ctx.controller.signal.aborted || this.disposed) throw cancelled() }
-  active(promise, ctx) {
-    this.check(ctx)
-    return new Promise((resolve, reject) => {
-      const signal = ctx.controller.signal
-      const abort = () => { signal.removeEventListener('abort', abort); reject(cancelled()) }
-      signal.addEventListener('abort', abort, { once: true })
-      Promise.resolve(promise).then((result) => { signal.removeEventListener('abort', abort); if (signal.aborted) reject(cancelled()); else resolve(result) }, (error) => { signal.removeEventListener('abort', abort); reject(error) })
-    })
+
+  const billTurn = turns.find(turn => turn.step.payload.kind === 'invoice')
+  const invoice = billTurn.result.record || billTurn.result.invoice
+  const cmp = comparison(billTurn.snapshot.pos, invoice)
+  const billMessages = billTurn.result.owner_messages || []
+  const rateMessage = billMessages.find(m => m.kind === 'alert') || billMessages.find(m => m.kind !== 'pinned')
+  if (!rateMessage) throw new Error('The invoice response is missing its owner rate check.')
+  // This specific recorded take quotes all three operands. A changed bill must use the actual check.
+  const recordedRate = cmp.rate === 62 && cmp.bill === 68 && cmp.qty === 2000
+  const flagged = rateMessage.kind === 'alert' && cmp.excess > 0
+  const sharma = turns.find(turn => turn.step.call === 'vendor_voice' && turn.step.chat === 'sharma')
+  const delay = sharma.result.owner_messages?.find(m => m.kind === 'alert') ||
+    sharma.result.alerts?.find(m => m.kind === 'alert')
+  const { timeline, clips } = makeTimeline(media, { rateText: rateMessage.text, recordedRate: flagged && recordedRate, flagged,
+    onTimeTranscript: delay ? null : sharma.result.transcript })
+  const scenes = []
+  const at = (row, fraction) => {
+    const { start, end } = timeline.rows[row - 1]
+    return rounded(start + fraction * (end - start))
   }
-  async wait(ms, ctx) {
-    this.check(ctx)
-    if (ctx.fast) return
-    let remaining = ms
-    while (remaining > 0 || this.state.status === 'paused') {
-      const start = performance.now()
-      await this.active(new Promise((resolve) => setTimeout(resolve, 40)), ctx)
-      if (this.state.status !== 'paused') remaining -= performance.now() - start
+  const clipEnd = row => clips.find(c => c.row === row).end
+  const cue = (t, patch, kind, chat, text = '') => {
+    scenes.push({ t, patch })
+    timeline.events.push({ t, kind, chat, text })
+  }
+  const sound = (t, sound) => timeline.sfx.push({ t, sound })
+  const positions = [clipEnd(2), at(4, 0), clipEnd(4), at(5, 0), clipEnd(6), at(7, 0), at(8, 0), clipEnd(9)]
+  for (const [i, turn] of turns.entries()) {
+    const t = turn.t = positions[i]
+    const { step, result, snapshot } = turn
+    const previous = i ? turns[i - 1].snapshot.messages : initial.messages
+    timeline.events.push({ t, kind: step.call, chat: step.chat, text: result.transcript || result.message.text })
+    for (const [chat, thread] of Object.entries(snapshot.messages)) {
+      for (const m of thread) {
+        if (m.id === result.message.id || previous[chat]?.some(old => old.id === m.id && old.text === m.text)) continue
+        timeline.events.push({ t, kind: m.sender === 'agent' && chat !== 'owner' ? 'routed' : m.kind, chat, text: m.text })
+      }
     }
   }
-  async gate(ctx) { while (this.state.status === 'paused') await this.wait(0, ctx); this.check(ctx) }
-  async error(error, ctx) {
-    this.check(ctx)
-    this.patch({ toast: `API error: ${error.message}` })
-    await this.wait(2000, ctx)
-    this.patch({ toast: '' })
+  for (const row of timeline.rows) {
+    const opener = ({ 4: 'gupta', 5: 'sharma', 7: 'store', 8: 'gupta' })[row.id] || 'owner'
+    cue(row.start, { chat: opener, doc: null, reveal: '', alert: null, cards: [], focus: null, slip: null,
+      micStart: null, sampleNote: '', title: row.id === 10 }, 'chat', opener)
   }
-  async refresh(ctx) {
-    try {
-      const data = await this.active(api.state(), ctx)
-      await this.gate(ctx)
-      const previous = new Map((this.state.data?.pos || []).flatMap((po) => po.lines).map((line) => [line.id, JSON.stringify(line)]))
-      const changed = data.pos.flatMap((po) => po.lines).filter((line) => previous.has(line.id) && previous.get(line.id) !== JSON.stringify(line))
-      this.patch({ data, flashes: { ...this.state.flashes, ...Object.fromEntries(changed.map((line) => [line.id, Date.now()])) } })
-    } catch (error) { if (error.name === 'AbortError') throw error; await this.error(error, ctx) }
+  for (const turn of turns.filter(turn => turn.step.call === 'owner_voice')) {
+    const { row } = turn.step
+    cue(at(row, 0), { micStart: at(row, 0) }, 'mic_hold', 'owner')
+    sound(at(row, 0), 'hold-thump')
+    cue(turn.t, { micStart: null, cards: row === 2 ? [] : turn.result.routed || [] }, 'mic_release', 'owner')
+    sound(turn.t, 'send-swoosh')
   }
-  async init() {
-    try {
-      const [data, samples, health] = await Promise.all([api.demo('reset'), api.samples(), api.health()])
-      if (!this.disposed) { this.samples = samples; this.patch({ data, health, status: 'ready' }) }
-    } catch (error) { this.patch({ status: 'ready', toast: `API error: ${error.message}` }) }
+  const firstSample = turns.find(turn => turn.result.source === 'sample' && !turn.result.key_set)
+  if (firstSample) cue(firstSample.t, { sampleNote: 'Key not set, using sample.' }, 'sample', firstSample.step.chat)
+  const routes = turns[0].result.routed || []
+  cue(at(3, 0), { cards: routes.slice(0, 1) }, 'cards', 'owner')
+  cue(at(3, .35), { cards: routes }, 'cards', 'owner')
+  sound(at(3, .35), 'pop')
+  cue(rounded((clipEnd(4) + at(4, 1)) / 2), { chat: 'owner', focus: 'summary' }, 'summary', 'owner')
+  cue(clipEnd(5), { chat: 'owner', focus: 'summary', alert: delay || null }, delay ? 'show_alert' : 'summary', 'owner', delay?.text)
+  const receipt = turns[5].snapshot.pos.flatMap(po => {
+    const before = turns[4].snapshot.pos.find(p => p.po_number === po.po_number)
+    return po.lines.filter(line => line.status === 'received' && before?.lines.find(l => l.item === line.item)?.status !== 'received')
+  })[0]
+  if (receipt?.status === 'received') cue(at(7, .35), { slip: receipt }, 'weigh_slip', 'store')
+  cue(at(7, .77), { chat: 'owner', slip: null }, 'chat', 'owner')
+  for (const row of [4, 5, 7, 8]) sound(at(row, 0), 'notification-ping')
+  sound(clipEnd(4), 'paper-rustle')
+  sound(at(7, .35), 'scale-beep')
+  const billAt = offset => rounded(timeline.rows[7].start + offset)
+  cue(billAt(.6), { doc: 'invoice' }, 'document_view', 'gupta')
+  cue(billAt(3.4), { doc: null, chat: 'owner', alert: flagged ? rateMessage : null, focus: 'rate' }, 'rate_check', 'owner', rateMessage.text)
+  for (const [offset, reveal] of [[7, 'po'], [7.94, 'bill'], [9.58, 'delta']]) {
+    cue(billAt(offset), { doc: 'compare', reveal }, 'compare', 'owner', reveal)
   }
-  start = () => { if (this.state.status !== 'ready') return; unlockAudio(); this.launch(0) }
-  cancel() { this.context?.controller.abort(); stopAudio() }
-  dispose() { this.disposed = true; this.cancel(); this.listeners.clear() }
-  launch(index, options = {}) { this.run(index, options).catch((error) => { if (error.name !== 'AbortError') this.patch({ toast: `API error: ${error.message}`, status: 'waiting' }) }) }
-  async run(index, { fast = false, from = 0 } = {}) {
-    const ctx = { controller: new AbortController(), fast, index, runId: this.runId }
-    this.context = ctx
-    const chapter = chapters[index]
-    if (!fast) this.patch({ chapterIndex: index, status: 'playing', title: false, callouts: [], chips: [], closing: false, caption: { text: chapter.caption, sub: chapter.sub } })
-    for (let i = from; i < chapter.steps.length; i++) {
-      this.cursor = i
-      this.check(ctx)
-      await this.gate(ctx)
-      try { await this.step(chapter.steps[i], ctx) }
-      catch (error) { if (error.name === 'AbortError') throw error; await this.error(error, ctx) }
-    }
-    this.cursor = chapter.steps.length
-    this.check(ctx)
-    this.patch({ status: index === chapters.length - 1 ? 'ended' : 'waiting', ...(index === chapters.length - 1 ? { auto: false } : {}) })
-    this.snapshots.set(index, clone(this.state))
-    if (!fast) await this.advanceWhenReady(ctx)
-  }
-  async advanceWhenReady(ctx) {
-    if (ctx.index === chapters.length - 1) return
-    await this.wait(AUTO_GAP_MS, ctx)
-    if (this.state.auto && this.state.status !== 'paused') this.next()
-  }
-  next = async () => {
-    if (this.state.navigating || ['loading', 'ready', 'ended'].includes(this.state.status)) return
-    const index = this.state.chapterIndex
-    const cursor = this.cursor
-    this.cancel()
-    this.patch({ navigating: true, status: 'playing' })
-    try {
-      if (!this.snapshots.has(index)) await this.run(index, { fast: true, from: cursor })
-      else {
-        this.context = { controller: new AbortController(), fast: true, index, runId: this.runId }
-        this.patch({ ...clone(this.snapshots.get(index)), auto: this.state.auto, navigating: true })
-      }
-      const ctx = this.context
-      if (!ctx || ctx.controller.signal.aborted || this.disposed) return
-      await this.refresh(ctx)
-      // Keep the completed visual state available for Back, including fresh PO data.
-      this.snapshots.set(index, clone(this.state))
-      const nextIndex = Math.min(index + 1, chapters.length - 1)
-      this.patch({ navigating: false })
-      if (this.snapshots.has(nextIndex)) this.restore(nextIndex)
-      else this.launch(nextIndex)
-    } catch (error) {
-      if (error.name !== 'AbortError') this.patch({ toast: `API error: ${error.message}` })
-    } finally { this.patch({ navigating: false }) }
-  }
-  restore(index) {
-    const auto = this.state.auto
-    this.cancel()
-    this.cursor = chapters[index].steps.length
-    this.context = { controller: new AbortController(), fast: false, index, runId: this.runId }
-    this.patch({ ...clone(this.snapshots.get(index)), chapterIndex: index, status: index === 8 ? 'ended' : 'waiting', navigating: false, auto, toast: '' })
-    this.advanceWhenReady(this.context).catch(() => {})
-  }
-  back = () => {
-    if (this.state.navigating || this.state.chapterIndex === 0) return
-    const index = this.state.chapterIndex - 1
-    if (this.snapshots.has(index)) this.restore(index)
-  }
-  pause = () => {
-    if (!['playing', 'waiting'].includes(this.state.status) || this.state.navigating) return
-    this.beforePause = this.state.status
-    this.patch({ status: 'paused' }); pauseAudio()
-  }
-  resume = () => { if (this.state.status === 'paused') { this.patch({ status: this.beforePause || 'playing' }); resumeAudio() } }
-  setAuto = (auto) => {
-    this.patch({ auto })
-    if (auto && this.state.status === 'waiting' && !this.state.navigating) this.next()
-  }
-  restart = async () => {
-    if (this.state.navigating || this.state.status === 'loading') return
-    this.cancel()
-    this.runId++
-    this.patch({ navigating: true, status: 'loading' })
-    // Let accepted writes settle before reset, so a late response cannot dirty a new run.
-    await Promise.allSettled([...this.pendingWrites])
-    this.turns.clear(); this.snapshots.clear(); this.liveOverrides.clear()
-    this.patch({ ...empty(), status: 'loading', navigating: true })
-    await this.init()
-    this.patch({ navigating: false })
-    this.start()
-  }
-  async play(message, ctx) {
-    if (ctx.fast) return
-    await this.gate(ctx)
-    const key = message.audioKey || messageKey(message)
-    await this.active(playUrl(message.audio_url, { key, text: message.transcript || message.text || '', speech_text: message.speech_text }), ctx)
-    await this.gate(ctx)
-  }
-  startTurn(s, ctx) {
-    if (this.turns.has(s.sample)) return this.turns.get(s.sample)
-    const sample = this.samples.find((item) => item.id === s.sample)
-    if (!sample) throw new Error(`Sample unavailable: ${s.sample}`)
-    const override = this.liveOverrides.get(s.sample)
-    const user = { id: `sample-${s.sample}`, audioKey: `sample-${s.sample}`, sender: 'user', kind: 'voice', chat_id: s.chat, transcript: override ? 'Listening to your voice note…' : sample.transcript, audio_url: override?.url || sampleUrl(sample), showTranscript: false, pending: true, target: `voice-${s.chat}`, bubbleTarget: `user-${s.chat}` }
-    this.add(s.chat, user)
-    const promise = api.voice(s.chat, override ? { blob: override.blob } : { sample }).then((response) => ({ response }), (error) => ({ error }))
-    this.pendingWrites.add(promise)
-    promise.finally(() => this.pendingWrites.delete(promise))
-    const turn = { sample, user, promise, chat: s.chat, runId: ctx.runId }
-    this.turns.set(s.sample, turn)
-    return turn
-  }
-  async finishUser(turn, ctx) {
-    await this.play(turn.user, ctx)
-    const result = await this.active(turn.promise, ctx)
-    await this.gate(ctx)
-    if (result.error) { await this.error(result.error, ctx); this.add(turn.chat, { ...turn.user, pending: false, showTranscript: true }); return }
-    turn.response = result.response
-    // Stable local id keeps the waveform mounted while the transcript reveals.
-    this.add(turn.chat, { ...turn.user, ...result.response.user_message, id: turn.user.id, audioKey: turn.user.audioKey, played: true, pending: false, showTranscript: true, target: `voice-${turn.chat}` })
-    this.patch({ latency: result.response.latency_ms })
-    await this.refresh(ctx)
-  }
-  async showReplies(turn, ctx) {
-    if (!turn) throw new Error('This voice note has not been sent yet')
-    const result = await this.active(turn.promise, ctx)
-    await this.gate(ctx)
-    if (result.error) return
-    turn.response = result.response
-    this.phone(turn.chat, { typing: false })
-    for (const message of result.response.bot_messages.filter((m) => m.chat_id === turn.chat && m.kind !== 'pinned')) {
-      await this.wait(350, ctx)
-      this.add(turn.chat, message)
-      if (turn.sample.id.startsWith('04d_store_received')) this.receiptCaption()
-      await this.play(message, ctx)
-    }
-    await this.refresh(ctx)
-  }
-  receiptCaption(onBoard = false) {
-    const line = this.state.data?.pos.find((po) => po.po_number === 448)?.lines.find((line) => line.status === 'received')
-    if (!line) return
-    const short = line.short_qty > 0
-    this.patch({ caption: {
-      text: `${formatNumber(line.received_qty)} received. ${short ? `The ${onBoard ? 'board' : 'bot'} catches ${formatNumber(line.short_qty)} short.` : 'The receipt is recorded.'}`,
-      sub: short ? `Gate par ginti hui. ${formatNumber(line.short_qty)} nut kam hain.` : 'Gate par ginti hui. Receipt save ho gayi.',
-    } })
-  }
-  // A live recording replaces the next expected sample, then enters the same turn pipeline.
-  live = async (blob) => {
-    const chapter = chapters[this.state.chapterIndex]
-    if (!chapter.sample || this.state.health?.demo_mode || this.state.navigating) return
-    this.cancel()
-    // A new spoken update needs a human review; never auto-send the scripted haan.
-    this.patch({ auto: false })
-    this.snapshots.delete(this.state.chapterIndex)
-    const url = URL.createObjectURL(blob)
-    this.liveOverrides.set(chapter.sample, { blob, url })
-    // If a sample has already played, record an additional real turn rather than reuse it.
-    const liveId = `${chapter.sample}-live-${Date.now()}`
-    this.liveOverrides.set(liveId, { blob, url })
-    this.samples.push({ ...this.samples.find((s) => s.id === chapter.sample), id: liveId })
-    this.patch({ status: 'playing', navigating: true })
-    const ctx = { controller: new AbortController(), fast: false, index: this.state.chapterIndex, runId: this.runId }
-    this.context = ctx
-    try {
-      await this.active(Promise.allSettled([...this.pendingWrites]), ctx)
-      this.phone(chapter.chat, { recording: false, typing: false, headerStatus: 'online' })
-      const turn = this.startTurn({ sample: liveId, chat: chapter.chat }, ctx)
-      await this.finishUser(turn, ctx)
-      const deferred = chapter.steps.some((s) => s.type === 'send' && s.sample === chapter.sample && s.defer)
-      if (!deferred) await this.showReplies(turn, ctx)
-      this.turns.set(chapter.sample, turn)
-      // Continue after this chapter's normal sample, including its board/callout steps.
-      const sendIndex = chapter.steps.findIndex((s) => s.type === 'send' && s.sample === chapter.sample)
-      const from = chapter.steps[sendIndex + 1]?.type === 'playSample' ? sendIndex + 2 : sendIndex + 1
-      this.patch({ navigating: false })
-      this.launch(ctx.index, { from })
-    } catch (error) { if (error.name !== 'AbortError') this.patch({ toast: `API error: ${error.message}`, status: 'waiting' }) }
-    finally { URL.revokeObjectURL(url); this.patch({ navigating: false }) }
-  }
-  async step(s, ctx) {
-    switch (s.type) {
-      case 'wait': return this.wait(s.ms, ctx)
-      case 'show': {
-        const visible = Object.entries(this.state.phones).filter(([id, p]) => p.visible && id !== s.phone)
-        if (s.side === 'solo') visible.forEach(([id]) => this.phone(id, { visible: false }))
-        else if (visible.length) this.phone(visible[0][0], { side: s.side === 'right' ? 'left' : 'right' })
-        this.phone(s.phone, { visible: true, side: s.side || 'solo', screen: s.screen || 'chat' }); return
-      }
-      case 'hide': this.phone(s.panel, { visible: false }); return
-      case 'board': this.patch({ board: { ...this.state.board, ...s } }); return this.refresh(ctx)
-      case 'bubble': this.add(s.phone, s.message); return
-      case 'caption': this.patch({ caption: { text: s.text, sub: s.sub } }); return
-      case 'receiptCaption': this.receiptCaption(s.board); return
-      case 'title': this.patch({ title: true, callouts: [] }); return
-      case 'close': this.patch({ closing: true }); return
-      case 'typing': this.phone(s.phone, { typing: s.on, headerStatus: s.on ? s.status || 'typing…' : 'online' }); return
-      case 'chips': this.patch({ chips: s.items.map((text, i) => ({ text, id: `${ctx.index}-${i}`, from: s.from })) }); return
-      case 'callout': {
-        const short = this.state.data?.pos.find((po) => po.po_number === 448)?.lines.find((line) => line.short_qty > 0)?.short_qty
-        this.patch({ callouts: [...(s.keep ? this.state.callouts.slice(-1) : []), { ...s, text: s.text.replace('{latency}', this.state.latency ?? '…').replace('{short}', short == null ? '…' : formatNumber(short)), id: `${ctx.index}-${s.target}` }] }); return
-      }
-      case 'inbox': {
-        const inbox = this.state.inbox.map((chat) => ['purchase', 'sharma'].includes(chat.id) ? { ...chat, unread: s.count } : chat)
-        const row = inbox.find((c) => c.id === s.move)
-        this.patch({ inbox: [inbox[0], row, ...inbox.slice(1).filter((c) => c.id !== s.move)] }); return
-      }
-      case 'send': {
-        if (!this.turns.has(s.sample)) {
-          this.phone(s.chat, { recording: true, headerStatus: 'recording audio…' })
-          await this.wait(1200, ctx)
-          this.phone(s.chat, { recording: false, headerStatus: 'online' })
-        }
-        const turn = this.startTurn(s, ctx)
-        if (!s.defer) {
-          await this.finishUser(turn, ctx)
-          this.phone(s.chat, { typing: true, headerStatus: 'typing…' })
-          await this.wait(500, ctx)
-          await this.showReplies(turn, ctx)
-          this.phone(s.chat, { typing: false, headerStatus: 'online' })
-        }
-        return
-      }
-      case 'playSample': { const turn = this.turns.get(s.sample); if (turn) await this.finishUser(turn, ctx); return }
-      case 'replies': return this.showReplies(this.turns.get(s.sample), ctx)
-      case 'arrivals': {
-        const data = this.state.data
-        if (!data) return
-        const limit = new Date(`${data.demo_today}T12:00:00Z`); limit.setUTCDate(limit.getUTCDate() + 2)
-        const rows = data.pos.flatMap((po) => po.lines.filter((line) => line.status !== 'received' && (line.dispatch_date || line.due_date) <= limit.toISOString().slice(0, 10)).map((line) => ({ po, line })))
-        this.add(s.phone, { id: 'arrivals', sender: 'bot', kind: 'arrivals', rows, today: data.demo_today, bubbleTarget: 'arrivals' }); return
-      }
-      case 'managerAlert': {
-        const messages = await this.active(api.messages('manager'), ctx)
-        await this.gate(ctx)
-        const message = messages.filter((m) => m.kind === 'alert' && /line\s*2/i.test(m.text)).at(-1)
-        if (!message) throw new Error('Purchase manager alert has not arrived')
-        this.add('manager', { ...message, bubbleTarget: 'manager-alert' })
-        this.patch({ caption: { text: 'The manager hears the delay. Line 2 is at risk.', sub: 'Monday ko line ruk sakti hai. Manager ko alert mil gaya.' } })
-        await this.play(message, ctx)
-        return
-      }
-      case 'summary': this.phone('manager', { expanded: s.expanded }); return this.refresh(ctx)
-      case 'reset': { const data = await this.active(api.demo('reset'), ctx); this.patch({ data }); return }
-      case 'tomorrow': { const data = await this.active(api.demo('simulate-tomorrow'), ctx); this.patch({ data }); return }
-      default: throw new Error(`Unknown story step: ${s.type}`)
+  sound(billAt(7.94), 'counter-tick')
+  if (flagged) sound(billAt(9.58), 'stop-thud')
+  cue(at(10, 0), { focus: 'final', alert: flagged ? rateMessage : null }, 'summary', 'owner')
+  sound(at(10, 0), 'cup-clink')
+  for (const clip of clips.filter(c => c.url)) timeline.events.push({ t: clip.start, kind: 'audio', chat: '', text: clip.url })
+  scenes.sort((a, b) => a.t - b.t)
+  timeline.events.sort((a, b) => a.t - b.t)
+  timeline.sfx.sort((a, b) => a.t - b.t)
+  return { initial, turns, invoice, rateMessage, timeline, clips, scenes }
+}
+
+// No IO during a seek. Each frame starts with its immutable server snapshot and row cues.
+export function frameAt(story, seconds) {
+  if (!Number.isFinite(seconds)) throw new TypeError('Seek time must be finite seconds.')
+  const { timeline } = story
+  const t = Math.min(timeline.total_s, Math.max(0, seconds))
+  const row = timeline.rows.findLast(r => r.start <= t)
+  const turn = story.turns.findLast(turn => turn.t <= t)
+  const snapshot = turn?.snapshot || story.initial
+  const view = Object.assign({}, ...story.scenes.filter(c => c.t >= row.start && c.t <= t).map(c => c.patch))
+  const messages = { ...snapshot.messages }
+  if (view.chat === 'owner' && view.focus) {
+    const summary = messages.owner.filter(m => m.kind === 'pinned')
+    if (view.focus === 'final') messages.owner = [...summary, ...messages.owner.filter(m => m.kind === 'alert' || m.id === story.rateMessage.id)]
+    else {
+      const target = view.alert || (view.focus === 'rate' && story.rateMessage)
+      const last = target ? [target] : summary
+      messages.owner = [...messages.owner.filter(m => !last.some(l => l.id === m.id)), ...last]
     }
   }
+  const caption = timeline.captions.find(c => c.t_start <= t && t < c.t_end) || null
+  return { ...view, t, row: row.id, elapsed: t - row.start, duration: row.end - row.start, screen: 'chat',
+    messages, pos: snapshot.pos, invoice: story.turns.some(turn => turn.step.payload.kind === 'invoice' && turn.t <= t) ? story.invoice : null,
+    micHeld: view.micStart != null, micSeconds: view.micStart == null ? 0 : t - view.micStart, caption }
 }

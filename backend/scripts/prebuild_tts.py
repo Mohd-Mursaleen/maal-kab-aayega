@@ -25,7 +25,7 @@ PRESENTER_FLOW = [
 
 def collect_demo_texts():
     texts = {}
-    manifest = samples.all_samples()
+    manifest = samples.legacy_samples()
     by_id = {sample["id"]: sample for sample in manifest}
 
     def capture():

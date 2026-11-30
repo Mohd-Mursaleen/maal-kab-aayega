@@ -1,0 +1,109 @@
+[
+  {
+    "row": 1,
+    "id": "raju_trolley",
+    "speaker": "rohan",
+    "text": "Verma ji, aaj coil milegi? Main doosra kaam lagaun?",
+    "speech_text": "वर्मा जी, आज कॉइल मिलेगी? मैं दूसरा काम लगाऊँ?"
+  },
+  {
+    "row": 2,
+    "id": "phone",
+    "speaker": "kabir",
+    "text": "Factory meri hai. Khareed bhi main dekhta hoon. Ab kiski chat kholun?",
+    "speech_text": "फैक्टरी मेरी है। खरीद भी मैं देखता हूँ। अब किसकी चैट खोलूँ?"
+  },
+  {
+    "row": 3,
+    "id": "order",
+    "speaker": "kabir",
+    "text": "Mera order ye raha. Aaj do hazaar kilo coil chahiye thi.",
+    "speech_text": "मेरा ऑर्डर ये रहा। आज दो हज़ार किलो कॉइल चाहिए थी।"
+  },
+  {
+    "row": 4,
+    "id": "dispatch",
+    "speaker": "kabir",
+    "text": "Order mil gaya. Gaadi nikli ya nahi, woh ab bhi nahi pata.",
+    "speech_text": "ऑर्डर मिल गया। गाड़ी निकली या नहीं, वो अब भी नहीं पता।"
+  },
+  {
+    "row": 5,
+    "id": "one_chat",
+    "speaker": "kabir",
+    "text": "Ab main alag alag chat nahi kholta. Ek jagah bolta hoon.",
+    "speech_text": "अब मैं अलग अलग चैट नहीं खोलता। एक जगह बोलता हूँ।"
+  },
+  {
+    "row": 6,
+    "id": "dictate",
+    "speaker": "kabir",
+    "text": "Gupta se pooch coil nikli kya. Haan, Sharma ke nut bhi dekh lena.",
+    "speech_text": "गुप्ता से पूछ कॉइल निकली क्या। हाँ, शर्मा के नट भी देख लेना।"
+  },
+  {
+    "row": 7,
+    "id": "fan_out",
+    "speaker": "kabir",
+    "text": "Meri ek baat se dono ko apna sawaal gaya.",
+    "speech_text": "मेरी एक बात से दोनों को अपना सवाल गया।"
+  },
+  {
+    "row": 8,
+    "id": "replies",
+    "speaker": "kabir",
+    "text": "Dono ke jawaab ek jagah.",
+    "speech_text": "दोनों के जवाब एक जगह।"
+  },
+  {
+    "row": 9,
+    "id": "delay",
+    "speaker": "ritu",
+    "text": "Sharma chaar sau artaalis: nut ravivaar ko aayenge. Ek din late.",
+    "speech_text": "शर्मा चार सौ अड़तालीस: नट रविवार को आएँगे। एक दिन लेट।",
+    "pace": 0.85
+  },
+  {
+    "row": 9,
+    "id": "urge_dispatch",
+    "speaker": "kabir",
+    "text": "Sharma ko bolo aaj hi nikaalo.",
+    "speech_text": "शर्मा को बोलो आज ही निकालो।"
+  },
+  {
+    "row": 10,
+    "id": "receipt",
+    "speaker": "aditya",
+    "text": "Chaar sau ikyaavan ki steel coil aa gayi hai. Tol mein do hazaar kilo.",
+    "speech_text": "चार सौ इक्यावन की स्टील कॉइल आ गई है। तोल में दो हज़ार किलो।",
+    "pace": 0.9
+  },
+  {
+    "row": 11,
+    "id": "invoice",
+    "speaker": "kabir",
+    "text": "Ab maal mil gaya. Yeh Gupta ka bill hai. Paise dene se pehle daam dekho.",
+    "speech_text": "अब माल मिल गया। यह गुप्ता का बिल है। पैसे देने से पहले दाम देखो।"
+  },
+  {
+    "row": 12,
+    "id": "rate",
+    "speaker": "kabir",
+    "text": "Order mein baasath. Bill mein adsath. Kilo pe chhah rupaye. Do hazaar kilo pe baarah hazaar zyada, GST se pehle.",
+    "speech_text": "ऑर्डर में बासठ। बिल में अड़सठ। किलो पे छह रुपये। दो हज़ार किलो पे बारह हज़ार ज़्यादा, जीएसटी से पहले।"
+  },
+  {
+    "row": 13,
+    "id": "revised_bill",
+    "speaker": "kabir",
+    "text": "Gupta se revised bill mangao.",
+    "speech_text": "गुप्ता से रिवाइज़्ड बिल मँगाओ।"
+  },
+  {
+    "row": 15,
+    "id": "chai",
+    "speaker": "kabir",
+    "text": "Chai thandi ho gayi. Par bill ka galat daam payment se pehle dikh gaya.",
+    "speech_text": "चाय ठंडी हो गई। पर बिल का गलत दाम पेमेंट से पहले दिख गया।"
+  }
+]

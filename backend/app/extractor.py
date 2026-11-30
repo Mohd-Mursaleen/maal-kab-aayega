@@ -3,11 +3,12 @@
 import re
 from difflib import get_close_matches
 
-from .dates import WEEKDAYS as DATE_WEEKDAYS, resolve_date
+from .dates import WEEKDAYS as DATE_WEEKDAYS, resolve_date, shipment_dates
 from .numbers import normalize_sizes, normalize_spoken, quantities, vehicle_number
 from .speech import WORD_MAP, WEEKDAYS
 
 PO_RE = re.compile(r"\bp\.?\s*o\.?\s*(\d{3,6})\b", re.I)
+UNIT_RE = re.compile(r"(?<![a-z])(?:(?P<ton>ton(?:ne)?s?)|(?P<kg>kgs?|kilo(?:gram)?s?)|(?P<pcs>pcs?|pieces?))\b")
 ALIASES = {
     "nut": "nut",
     "nuts": "nut",
@@ -22,6 +23,7 @@ ALIASES = {
     "dabba": "carton",
     "box": "carton",
     "boxes": "carton",
+    "peti": "carton",
     "sheet": "sheet",
     "sheets": "sheet",
 }
@@ -37,12 +39,18 @@ DEVANAGARI = {
     "सुबाह": "subah", "शाम": "shaam", "निकलेगा": "niklega", "निकल": "nikal",
     "निकलेंगे": "niklenge", "भेजूंगा": "bhejunga", "भेजूँगा": "bhejunga", "भेज": "bhej",
     "आ गया": "aa gaya", "आगया": "aa gaya", "गया": "gaya", "आ": "aa",
-    "पहुंच": "pahunch", "पहुँच": "pahunch", "मिल": "mil", "गाड़ी": "gaadi",
-    "गाडी": "gaadi", "बिल": "bill", "पहले": "pehle", "हो पाएगा": "ho payega",
+    "पहुँचेगा": "pahunchega", "पहुंचेगा": "pahunchega",
+    "संडे": "sunday", "मंडे": "monday", "पहुंच": "pahunch", "पहुँच": "pahunch", "मिल": "mil", "गाड़ी": "gaadi",
+    "गयी": "gayi", "रिवाइज्ड": "revised", "रिवाइज़्ड": "revised", "भेजा": "bheja", "गाडी": "gaadi", "बिल": "bill", "पहले": "pehle", "हो पाएगा": "ho payega",
     "हो पायेगा": "ho payega", "हो": "ho", "कौन सा": "kaunsa", "कौनसा": "kaunsa",
     "आना": "aana", "कब": "kab", "आएगा": "aayega", "आयेगा": "aayega",
     "पेंडिंग": "pending", "पेमेंट": "payment", "कार्टन": "carton", "नट": "nut",
     "वॉशर": "washer", "वाशर": "washer", "कॉइल": "coil", "कोइल": "coil",
+    "कॉईल": "coil", "कॉयल": "coil", "नैट": "nut", "नाट": "nut",
+    "विक्रम": "vikram", "पूछो": "pooch", "दूंगा": "dunga", "सकते": "sakte",
+    "खराब": "kharab", "दोबारा": "dobara", "मत": "mat",
+    "दूसरे": "doosre", "किसी": "kisi",
+    "पहुँचेंगे": "pahunchenge", "पहुंचेंगे": "pahunchenge",
     "टन": "ton", "हज़ार": "hazaar", "हजार": "hazaar", "पाँच": "paanch",
     "पांच": "paanch", "दो": "do", "तीन": "teen", "चार": "chaar", "से": "se",
     "बोल रहा हूँ": "bol raha hoon", "बोल रहा हूं": "bol raha hoon", "हूं": "hoon",
@@ -70,7 +78,7 @@ ROMAN_WEEKDAYS = {
 
 def romanize(text: str) -> str:
     """Normalize speech spellings while retaining numeric dates, sizes and times."""
-    text = normalize_spoken(text).lower().replace("।", " ").replace("॥", " ")
+    text = normalize_spoken(text).lower()
     text = DEVANAGARI_RE.sub(
         lambda match: DEVANAGARI[" ".join(match.group().split())], text
     )
@@ -108,29 +116,21 @@ def item_name(item: str) -> str:
 
 def _entities(text: str, pos: list[dict], today: str) -> dict:
     normalized = normalize_sizes(text)
-    dispatch_text = re.split(
-        r"\b(?:bill|invoice|gaadi|vehicle)\b", normalized, flags=re.I
-    )[0]
-    dispatch, eta = resolve_date(dispatch_text, today)
+    normalized = re.sub(rf"(?<=\d)(?={UNIT_RE.pattern})", " ", normalized, flags=re.I)
+    dispatch, eta, arrival = shipment_dates(normalized, today)
     vehicle = vehicle_number(text)
-    invoice = bool(re.search(r"\b(bill|invoice)\b", text, re.I))
-    promised = bool(
-        re.search(r"\b(will|kar dunga|bhejunga|bhej dunga|bhejenge)\b", text, re.I)
-    )
-    sent = (
-        invoice
-        and not promised
-        and bool(
-            re.search(
-                r"\b(sent|bhej diya|bhej di|mail kar diya|aa gaya|received)\b",
-                text,
-                re.I,
-            )
+    invoice_status = invoice_note = None
+    bill = re.search(r"\b(?:bill|invoice)\b(.*)", text, re.I)
+    if bill:
+        # A shipment denial in the preceding clause says nothing about the bill.
+        bill_text = re.split(r"\b(?:gaadi|vehicle|coil|maal|truck|shipment)\b", bill[1])[0]
+        # English can place the completed action before its object ("sent the bill").
+        preceding = re.search(
+            r"\b((?:(?:not|never|[a-z]+n t)\s+)?(?:sent|received))\s+(?:the\s+)?$",
+            text[:bill.start()],
         )
-    )
-    invoice_note = None
-    if invoice:
-        bill_text = re.split(r"\b(?:bill|invoice)\b", text, flags=re.I)[-1]
+        if preceding:
+            bill_text = preceding[1] + " " + bill_text
         bill_date, bill_eta = resolve_date(bill_text, today)
         invoice_note = bill_eta or (
             re.search(r"\b(kal|aaj|parso|tomorrow|today)\b", bill_text, re.I)
@@ -142,6 +142,15 @@ def _entities(text: str, pos: list[dict], today: str) -> dict:
         )
         if bill_eta and re.search(rf"\b{re.escape(bill_eta)}\s+ko\b", bill_text, re.I):
             invoice_note += " ko"
+        negated = re.search(r"\b(?:nahi|nahin|nhi|not|never|(?:hasn|haven|wasn|didn) t)\b", bill_text)
+        if negated:
+            invoice_note = None
+        elif re.search(r"\b(?:will|kar dunga|bhejunga|bhej dunga|bhejenge|pending)\b", bill_text):
+            invoice_status = "pending"
+        elif re.search(r"\b(?:sent|bhej diya|bhej di|bheja|mail kar diya|aa gaya|received)\b", bill_text):
+            invoice_status = "sent"
+        elif invoice_note:
+            invoice_status = "pending"
     # Mask identifiers, dimensions, dates and clock times before finding quantities.
     masked = normalized
     for pattern in (
@@ -152,7 +161,10 @@ def _entities(text: str, pos: list[dict], today: str) -> dict:
         r"\b[A-Z]\s*[A-Z]\s*\d{1,2}\s*(?:[A-Z]\s*){1,3}(?:\d\s*){4}",
     ):
         masked = re.sub(pattern, lambda m: " " * len(m.group()), masked, flags=re.I)
-    nums = quantities(masked)
+    nums = []
+    for start, end, qty in quantities(masked):
+        unit = UNIT_RE.match(normalized[end:].lstrip())
+        nums.append((start, end, qty, unit.lastgroup if unit else None))
     known = {item_name(line["item"]): line for po in pos for line in po["lines"]}
     found = []
     for match in re.finditer(r"\b[a-z]+\b", normalized.lower()):
@@ -165,7 +177,7 @@ def _entities(text: str, pos: list[dict], today: str) -> dict:
             found.append((match, known[canonical]))
     # Each quantity belongs to its nearest item, including postfixed quantities.
     assigned = {}
-    for start, end, qty in nums:
+    for start, end, qty, unit in nums:
         if not found:
             break
         index = min(
@@ -178,35 +190,40 @@ def _entities(text: str, pos: list[dict], today: str) -> dict:
             abs(found[index][0].start() - end), abs(start - found[index][0].end())
         )
         if index not in assigned or distance < assigned[index][0]:
-            assigned[index] = (distance, qty)
+            assigned[index] = (distance, qty, unit)
     items = []
     for i, (match, line) in enumerate(found):
         end = found[i + 1][0].start() if i + 1 < len(found) else len(normalized)
-        local = normalized[match.end() : end]
-        # Vehicle and invoice dates never change an item's dispatch date.
-        local = re.split(r"\b(?:bill|invoice|gaadi|vehicle)\b", local, flags=re.I)[0]
-        local_date, local_eta = resolve_date(local, today)
-        prefix = normalized[: match.start()] if i == 0 else ""
-        prefix_date, prefix_eta = resolve_date(prefix, today)
-        item_date = local_date or prefix_date
-        item_eta = local_eta or (prefix_eta if not local_date else None)
+        start = 0 if i == 0 else match.start()
+        item_date, item_eta, item_arrival = shipment_dates(normalized[start:end], today)
+        _, qty, unit = assigned.get(i, (0, line["qty"], None))
+        if unit == "ton" and line["unit"] == "kg":
+            qty, unit = qty * 1000, "kg"
         items.append(
             {
                 "item": line["item"],
-                "qty": assigned.get(i, (0, line["qty"]))[1],
-                "unit": line["unit"],
+                "qty": qty,
+                "unit": unit or line["unit"],
                 "dispatch_date": item_date,
                 "eta_note": item_eta,
+                "arrival_date": item_arrival,
             }
         )
+    # Adjacent subjects joined by "aur"/"and" share the following arrival predicate.
+    for i in reversed(range(len(found) - 1)):
+        gap = normalized[found[i][0].end():found[i + 1][0].start()].strip()
+        if gap in ("aur", "and") and not items[i]["dispatch_date"] and not items[i]["arrival_date"]:
+            items[i]["arrival_date"] = items[i + 1]["arrival_date"]
     return {
         "items": items,
         "dispatch_date": dispatch,
+        "arrival_date": arrival,
         "eta_note": eta,
         "vehicle_number": vehicle,
-        "invoice_status": "sent" if sent else ("pending" if invoice else None),
+        "invoice_status": invoice_status,
         "invoice_note": invoice_note,
         "received_qty": nums[0][2] if nums else None,
+        "received_unit": next((unit.lastgroup for unit in UNIT_RE.finditer(normalized)), None),
     }
 
 
@@ -222,7 +239,7 @@ def extract(transcript: str, context: dict | None = None, **kwargs) -> dict:
     today = context.get("demo_today", "2026-11-27")
     kind = context.get("chat_kind", "supplier")
     pending = context.get("pending") or {}
-    if kind == "supplier" and any(
+    if kind in ("supplier", "vendor") and any(
         item_name(line["item"]) == "coil" and line.get("status") != "received"
         for po in pos for line in po["lines"]
     ):
@@ -244,6 +261,8 @@ def extract(transcript: str, context: dict | None = None, **kwargs) -> dict:
         "language": language(raw),
         "raw": raw,
     }
+    # A bare leading PO is common at the gate ("451 ki coil ...").
+    text = re.sub(r"^(\d{3,6})(?=\s+(?:ki|ka|ke|wali)\b)", r"po \1", text)
     po_matches = list(PO_RE.finditer(text))
     explicit = [int(m.group(1)) for m in po_matches]
     choice = re.fullmatch(r"(\d{3,6})(?:\s+(?:wala|waala))?", text)
@@ -267,7 +286,8 @@ def extract(transcript: str, context: dict | None = None, **kwargs) -> dict:
         return intent("unclear", 0.2)
     if re.match(r"^(nahi|nhi|no|galat)\b", lower):
         return intent("confirm_no")
-    if re.match(r"^(haan|han|ha|yes|ok|okay|bilkul|sahi hai|theek hai)\b", lower):
+    affirmative = re.match(r"^(haan|han|ha|yes|ok|okay|bilkul|sahi hai|theek hai)\b", lower)
+    if affirmative and not (result["items"] and result["vehicle_number"]):
         return intent("confirm_yes")
     if pending.get("kind") == "which_po" and (
         explicit
@@ -278,7 +298,7 @@ def extract(transcript: str, context: dict | None = None, **kwargs) -> dict:
         return intent("supplier_update")
     if (
         re.search(r"\b(payment|paisa|rate|price|holiday)\b|पैसा", lower)
-        and kind == "supplier"
+        and kind in ("supplier", "vendor")
     ):
         return intent("off_topic")
     if re.search(r"\b(bill|invoice)\b.*\bpending\b|\bkis\s+po\s+ka\s+bill\b", lower):
@@ -290,7 +310,7 @@ def extract(transcript: str, context: dict | None = None, **kwargs) -> dict:
     if re.search(r"kab\s+(?:aayega|ayega|aayegi)|when.*(?:arriv|coming|come)", lower):
         return intent("question_supplier_eta")
     if re.search(
-        r"aa gaya|pahunch gaya|receive ho gaya|mil gaya|\breceived\b|\barrived\b", lower
+        r"aa gay(?:a|i)|pahunch gaya|receive ho gaya|mil gaya|\breceived\b|\barrived\b", lower
     ) and not re.search(r"\b(bill|invoice)\b", lower):
         return intent("received")
     if pending.get("kind") == "missing" and (
@@ -328,6 +348,8 @@ def extract(transcript: str, context: dict | None = None, **kwargs) -> dict:
         r"dispatch|niklega|nikal|niklenge|niklenge|bhej|ravana|jayega|jayenge|ship",
         lower,
     )
+    if kind == "vendor" and result["arrival_date"]:
+        return intent("supplier_update")
     if (action and (explicit or result["items"] or result["dispatch_date"])) or result[
         "items"
     ]:

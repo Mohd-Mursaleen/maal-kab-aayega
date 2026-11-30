@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from time import perf_counter
 from uuid import uuid4
+from typing import Literal
 
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -15,7 +16,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Respon
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
-from . import db, handlers, samples, stt, tts
+from . import db, documents, handlers, samples, story, stt, tts
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIST = (BACKEND_DIR / os.getenv("FRONTEND_DIST", "../frontend/dist")).resolve()
@@ -26,12 +27,12 @@ FALLBACK_HTML = """<!doctype html>
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Maal Kab Aayega</title>
+    <title>Munshi | Bihar cupboard workshop</title>
   </head>
   <body>
     <main>
-      <h1>Maal Kab Aayega</h1>
-      <p>Factory PO tracking from WhatsApp voice notes</p>
+      <h1>Munshi</h1>
+      <p>The API is running. Build the frontend to open the Bihar cupboard workshop demo.</p>
     </main>
   </body>
 </html>
@@ -79,9 +80,31 @@ app = FastAPI(
     openapi_url=None,
     lifespan=lifespan,
 )
+from .workshop_api import router as workshop_router
+from .bodylimit import BodyLimitMiddleware
+app.include_router(workshop_router)
+app.add_middleware(BodyLimitMiddleware)
+
+
+@app.middleware("http")
+async def public_boundary(request, call_next):
+    public = os.getenv("MUNSHI_PUBLIC", "1") == "1"
+    path = request.url.path
+    if public and (path.startswith("/api/") and not path.startswith("/api/workshop/") and path != "/api/health"):
+        return JSONResponse({"error": "Use the isolated workshop API"}, status_code=404)
+    if public and path.startswith("/media/uploads"):
+        return JSONResponse({"error": "Private audio is not published"}, status_code=404)
+    response = await call_next(request)
+    if path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "same-origin"
+    return response
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -151,7 +174,29 @@ class TextBody(BaseModel):
 @app.post("/api/chats/{chat_id}/text")
 def text_message(chat_id: str, body: TextBody):
     require_chat(chat_id)
-    return handlers.handle_turn(chat_id, body.text, source="typed")
+    return handlers.handle_turn(chat_id, body.text, source="typed", direct=True)
+
+
+class DocumentBody(BaseModel):
+    kind: Literal["challan", "invoice"]
+    ref: str
+
+
+@app.post("/api/chats/{chat_id}/document")
+def document_message(chat_id: str, body: DocumentBody):
+    require_chat(chat_id)
+    with db.get_conn() as conn:
+        result = documents.store_document(conn, chat_id, body.kind, body.ref)
+        handlers.refresh_summary(conn)
+        v6 = db.is_v6(conn)
+    if not v6:
+        handlers.attach_audio(result["owner_messages"])
+    return result
+
+
+@app.get("/api/story/manifest")
+def story_manifest(scenario: Literal["v5", "v6"] = "v5"):
+    return story.manifest(scenario)
 
 
 @app.post("/api/chats/{chat_id}/voice")
@@ -160,70 +205,56 @@ async def voice_message(
     audio: UploadFile | None = File(None),
     sample_id: str | None = Form(None),
     transcript_override: str | None = Form(None),
-    live: str | None = Form(None),
 ):
     start = perf_counter()
     await run_in_threadpool(require_chat, chat_id)
-    if sample_id and audio:
-        raise HTTPException(400, "Send either audio or sample_id")
-    if transcript_override is not None and len(transcript_override) > 10000:
-        raise HTTPException(400, "Transcript must be at most 10000 characters")
-    transcript, confidence, source, audio_url = "", 1.0, "typed", None
-    data, filename, mime = None, None, None
-    if audio:
-        data = await audio.read(stt.MAX_BYTES + 1)
-        if len(data) > stt.MAX_BYTES:
-            raise HTTPException(413, "Audio must be at most 25 MB")
-        filename, mime = (
-            audio.filename or "audio.webm",
-            audio.content_type or "application/octet-stream",
-        )
-    if sample_id:
+    key_set = bool(os.getenv("GROQ_API_KEY", "").strip())
+    if sum((audio is not None, bool(sample_id), transcript_override is not None)) != 1:
+        raise HTTPException(400, "Send either audio, sample_id or transcript_override")
+
+    data = audio_url = duration_s = None
+    confidence = 1.0
+    legacy = False
+    if transcript_override is not None:
+        if len(transcript_override) > 10000:
+            raise HTTPException(400, "Transcript must be at most 10000 characters")
+        transcript, source = transcript_override, "typed"
+    elif sample_id:
         sample = samples.get_sample(sample_id)
         if not sample:
             raise HTTPException(404, "Unknown sample")
         if sample["chat_id"] != chat_id:
             raise HTTPException(400, "Sample belongs to another chat")
+        legacy = sample.get("legacy", False)
+        filename, mime = sample["file"], "audio/mpeg"
+        audio_url = f"/media/samples/{filename}"
         transcript, source = sample["transcript"], "sample"
-        audio_url = f"/media/samples/{sample['file']}"
-        path = samples.SAMPLES_DIR / sample["file"]
-        if (
-            live == "1"
-            and os.getenv("GROQ_API_KEY", "").strip()
-            and path.is_file()
-            and transcript_override is None
-        ):
-            data, filename, mime = path.read_bytes(), sample["file"], "audio/mpeg"
-    if transcript_override is not None:
-        transcript, source = transcript_override, "typed"
-        if audio:
+        duration_s = sample.get("duration_s")
+        if key_set:
             try:
-                await run_in_threadpool(stt.validate_audio, data, filename)
-            except stt.AudioError as exc:
-                raise HTTPException(400, str(exc)) from exc
-    elif data is not None:
-        if not os.getenv("GROQ_API_KEY", "").strip():
-            raise HTTPException(
-                400, "demo mode: live audio needs GROQ_API_KEY; use a sample clip"
-            )
+                data = (samples.SAMPLES_DIR / filename).read_bytes()
+            except FileNotFoundError as exc:
+                raise HTTPException(404, "Sample audio unavailable") from exc
+    else:
+        if not key_set:
+            return {"source": "no_key", "key_set": False, "transcript": None,
+                    "hint": "GROQ_API_KEY not set; use a sample clip"}
+        data = await audio.read(stt.MAX_BYTES + 1)
+        if len(data) > stt.MAX_BYTES:
+            raise HTTPException(413, "Audio must be at most 25 MB")
+        filename = audio.filename or "audio.webm"
+        mime = audio.content_type or "application/octet-stream"
+
+    if data is not None:
         try:
             result = await run_in_threadpool(stt.transcribe, data, filename, mime)
-            transcript, confidence, source = (
-                result["text"],
-                result["confidence"],
-                result["source"],
-            )
+            transcript, confidence = result["text"], result["confidence"]
+            source, duration_s = result["source"], result["duration_s"]
         except stt.AudioError as exc:
             raise HTTPException(400, str(exc)) from exc
         except Exception as exc:
-            logging.getLogger(__name__).warning(
-                "Transcription failed (%s)", type(exc).__name__
-            )
-            raise HTTPException(
-                502, "Transcription unavailable; retry or use transcript_override"
-            ) from exc
-    elif not sample_id:
-        raise HTTPException(400, "Send audio, sample_id or transcript_override")
+            logging.getLogger(__name__).warning("Transcription failed (%s)", type(exc).__name__)
+            raise HTTPException(502, "Transcription unavailable; retry the recording") from exc
     if audio and data is not None:
         uploads = MEDIA_DIR / "uploads"
         uploads.mkdir(parents=True, exist_ok=True)
@@ -231,15 +262,25 @@ async def voice_message(
         (uploads / name).write_bytes(data)
         audio_url = f"/media/uploads/{name}"
     result = await run_in_threadpool(
-        handlers.handle_turn, chat_id, transcript, confidence, source, audio_url
+        handlers.handle_turn, chat_id, transcript, confidence, source, audio_url,
+        direct=not legacy, sample=bool(sample_id), duration_s=duration_s,
     )
+    result.update(message=result["user_message"], transcript=transcript, key_set=key_set,
+                  alerts=[m for m in result["owner_messages"] if m["kind"] == "alert"])
     result["latency_ms"] = round((perf_counter() - start) * 1000)
     return result
 
 
+@app.get("/api/demo/replay-preview")
+def replay_preview():
+    with db.get_conn() as conn:
+        return db.one(conn, "SELECT (SELECT count(*) FROM messages) AS message_count, "
+                      "(SELECT count(*) FROM pos) AS po_count")
+
+
 @app.post("/api/demo/reset")
-def reset():
-    db.init_schema(reset=True)
+def reset(scenario: Literal["v5", "v6"] = "v5"):
+    db.init_schema(reset=True, scenario=scenario)
     return state()
 
 

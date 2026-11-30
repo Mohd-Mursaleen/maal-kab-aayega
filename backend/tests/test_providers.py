@@ -289,13 +289,9 @@ def test_llm_live_gupta_delay_reply_matches_no_key_path(monkeypatch, client, tra
     assert result["extraction"]["items"][0]["eta_note"] is None
     assert [message["text"] for message in result["bot_messages"]] == [
         message["text"] for message in reference["bot_messages"]
-    ] == ["PO 451: 2 ton coil Monday ko (due 27 se late). Sahi hai?"]
-    confirmed = client.post("/api/chats/gupta/text", json={"text": "haan"}).json()
-    assert [(message["chat_id"], message["text"]) for message in confirmed["bot_messages"]] == [
-        ("gupta", "Theek hai, save kar diya. Gaadi number aur bill kab bhejoge?"),
-        ("manager", "Gupta Steel ka coil teen din late hai, Monday ko line 2 ruk sakti hai. Supplier ko call karun?"),
-    ]
-    for message in result["bot_messages"] + confirmed["bot_messages"]:
+    ] == ["PO 451 ka update save hua.", "*Gupta 451*: coil mangalvaar ko aayenge. Chahiye: Fri 27 Nov. Chaar din late."]
+    assert result["owner_messages"][0]["chat_id"] == "owner"
+    for message in result["bot_messages"]:
         history = client.get(f"/api/chats/{message['chat_id']}/messages").json()
         assert [row for row in history if row["id"] == message["id"]] == [message]
     coil = next(po for po in client.get("/api/pos").json() if po["po_number"] == 451)["lines"][0]
@@ -500,12 +496,10 @@ def test_llm_wrong_saturday_reply_and_confirmed_alert_keep_monday(monkeypatch, c
     }).json()
     assert result["extraction"]["confidence"] == 0.98
     assert [message["text"] for message in result["bot_messages"]] == [
-        "PO 451: 2 ton coil Monday ko (due 27 se late). Sahi hai?",
+        "PO 451 ka update save hua.",
+        "*Gupta 451*: coil mangalvaar ko aayenge. Chahiye: Fri 27 Nov. Chaar din late.",
     ]
-    confirmed = client.post("/api/chats/gupta/text", json={"text": "हाँ सर, सही है."}).json()
-    assert [message["text"] for message in confirmed["bot_messages"] if message["chat_id"] == "manager"] == [
-        "Gupta Steel ka coil teen din late hai, Monday ko line 2 ruk sakti hai. Supplier ko call karun?",
-    ]
+    assert result["owner_messages"][0]["kind"] == "alert"
     pos = {po["po_number"]: po for po in client.get("/api/pos").json()}
     assert pos[451]["lines"][0]["dispatch_date"] == "2026-11-30"
     assert pos[451]["lines"][0]["status"] == "delayed"
@@ -630,7 +624,7 @@ def test_llm_date_evidence_stays_in_its_own_po(monkeypatch, context):
 
 def test_llm_invoice_date_cannot_complete_missing_dispatch_date(monkeypatch, client):
     initial = client.post("/api/chats/sharma/text", json={"text": "PO 448 ke 5000 nut ready hain"}).json()
-    assert [message["text"] for message in initial["bot_messages"]] == ["Dispatch kab hoga? Date bata dijiye."]
+    assert [message["text"] for message in initial["bot_messages"]] == ["PO 448 ka update save hua."]
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
     monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: completion({
         "intent": "missing_info", "dispatch_date": "2026-11-30",
@@ -640,8 +634,8 @@ def test_llm_invoice_date_cannot_complete_missing_dispatch_date(monkeypatch, cli
     result = client.post("/api/chats/sharma/text", json={"text": "bill Monday ko bhejunga"}).json()
     assert result["extraction"]["confidence"] == 0.96
     assert result["extraction"]["dispatch_date"] is result["extraction"]["delay_date"] is None
-    assert [message["text"] for message in result["bot_messages"]] == ["Dispatch kab hoga? Date bata dijiye."]
-    assert result["pos_changed"] == []
+    assert [message["text"] for message in result["bot_messages"]] == ["PO 448 ka update save hua."]
+    assert result["pos_changed"] == [448]
     assert all(line["dispatch_date"] is None for po in client.get("/api/pos").json() for line in po["lines"])
 
 
@@ -808,7 +802,7 @@ def test_stt_groq_contract_and_original_fallback(monkeypatch):
 
     monkeypatch.setattr(httpx, "post", post)
     result = stt.transcribe(b"recording", "audio.webm", "audio/webm")
-    assert result == {"text": "5000 nut kal", "confidence": 0.9, "source": "whisper"}
+    assert result == {"text": "5000 nut kal", "confidence": 0.9, "source": "whisper", "duration_s": 1}
     url, call = calls[0]
     assert url.endswith("/audio/transcriptions") and call["timeout"] == 60
     assert call["files"]["file"] == ("audio.webm", b"recording", "audio/webm")
@@ -924,3 +918,13 @@ def test_tts_timeout_is_safe_and_cleans_partial_file(monkeypatch, tmp_path):
     monkeypatch.setattr(tts.asyncio, "wait_for", timeout)
     assert tts.speak_hindi("Namaste") is None
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("phrase,guess", [("bill not sent", "sent"), ("bill number 123", "pending")])
+def test_model_cannot_assert_unreported_invoice_status(context, monkeypatch, phrase, guess):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(llm, "structured_response", lambda *_: {
+        "intent": "missing_info", "po_number": 451, "invoice_status": guess,
+    })
+    result = llm.extract_with_fallback(f"PO 451 ki gaadi nahi nikli, {phrase}", context("gupta"))
+    assert result["invoice_status"] is None

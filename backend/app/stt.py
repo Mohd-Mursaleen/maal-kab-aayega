@@ -143,7 +143,7 @@ def transcribe(audio_bytes: bytes, filename: str, mime: str) -> dict | None:
     key = os.getenv("GROQ_API_KEY", "").strip()
     if not key:
         return None
-    validate_audio(audio_bytes, filename)
+    duration_s = validate_audio(audio_bytes, filename)
     with tempfile.TemporaryDirectory(prefix="mka-stt-") as directory:
         if Path(filename).suffix.lower() in {
             ".webm",
@@ -202,4 +202,5 @@ def transcribe(audio_bytes: bytes, filename: str, mime: str) -> dict | None:
             "text": payload.get("text", "").strip(),
             "confidence": confidence,
             "source": "whisper",
+            "duration_s": duration_s,
         }

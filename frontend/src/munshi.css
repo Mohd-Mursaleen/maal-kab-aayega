@@ -1,0 +1,70 @@
+.munshi-home, .munshi-play {
+  min-height: 100dvh;
+  background: #142625;
+  color: #f7f2e7;
+}
+.munshi-home { padding: clamp(24px, 5vw, 72px); }
+.munshi-home a, .munshi-play-bar a { color: inherit; text-underline-offset: 4px; }
+.munshi-wordmark, .munshi-intro, .munshi-legacy { max-width: 1080px; margin-inline: auto; }
+.munshi-wordmark { font-weight: 700; font-size: 27px; }
+.munshi-wordmark span { margin-left: 12px; color: #bbc9c1; font-size: 15px; font-weight: 400; }
+.munshi-intro {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(30px, 5vw, 72px);
+  align-items: center;
+  margin-block: clamp(44px, 8vw, 104px) 40px;
+}
+.munshi-intro h1 { max-width: 11ch; font-size: clamp(42px, 6vw, 78px); line-height: 1.04; letter-spacing: -.04em; }
+.munshi-intro p, .munshi-start p { margin-top: 18px; color: #bbc9c1; line-height: 1.55; max-width: 48ch; }
+.munshi-intro img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; }
+.munshi-entry-actions, .munshi-legacy { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
+.munshi-entry-actions { margin-top: 24px; }
+.munshi-home .munshi-primary, .munshi-start .munshi-primary {
+  border: 0;
+  border-radius: 5px;
+  padding: 12px 16px;
+  background: #f5c66f;
+  color: #142625;
+  font-weight: 700;
+  line-height: 20px;
+  text-decoration: none;
+}
+.munshi-intro .munshi-replay-notice { font-size: 14px; margin-top: 12px; }
+.munshi-legacy { border-top: 1px solid #476059; padding-top: 18px; color: #bbc9c1; font-size: 14px; }
+
+.munshi-play { display: flex; flex-direction: column; align-items: center; padding: 0 8px 8px; }
+.munshi-play-bar {
+  width: min(100%, 440px);
+  min-height: 54px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+}
+.munshi-play-bar a { font-weight: 700; }
+.munshi-play-bar button { background: transparent; border: 1px solid #6b837b; border-radius: 5px; padding: 8px; font-size: 13px; }
+.munshi-start { width: min(100%, 440px); margin-top: clamp(24px, 10vh, 110px); padding: 0 12px; }
+.munshi-start button { margin-top: 20px; }
+.munshi-device { position: relative; }
+.munshi-device .wa-device { width: min(440px, calc(100vw - 16px)); height: clamp(330px, calc(100dvh - 62px), 900px); will-change: auto; }
+.munshi-device .wa-bezel, .munshi-device .wa-screen { width: 100%; height: 100%; }
+.munshi-device .wa-chat-header { padding-inline: 10px; gap: 12px; }
+.munshi-device .wa-chat-header strong { font-size: 18px; }
+.munshi-device .wa-bubble { max-width: 91%; }
+.munshi-device .wa-meta:empty { display: none; }
+.munshi-device .recording-label { margin-right: auto; }
+.munshi-device .free-error { right: 18px; bottom: 105px; z-index: 4; }
+.munshi-summary { flex-shrink: 0; background: #f4f7f3; color: #16634f; border-bottom: 1px solid #c6d6cc; }
+.munshi-summary summary { cursor: pointer; padding: 10px 14px; font-weight: 500; }
+.munshi-summary summary svg { vertical-align: text-bottom; }
+.munshi-summary > div { max-height: min(240px, 28dvh); overflow: auto; padding: 0 14px 8px; }
+.munshi-summary .wa-bubble { max-width: 100%; }
+.munshi-composer-action { width: 100%; border: 0; background: #f4f7f3; color: #16634f; padding: 8px 12px; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 700px) {
+  .munshi-intro { grid-template-columns: 1fr; margin-top: 36px; }
+  .munshi-intro img { aspect-ratio: 16 / 9; }
+  .munshi-wordmark span { display: block; margin: 2px 0 0; }
+}

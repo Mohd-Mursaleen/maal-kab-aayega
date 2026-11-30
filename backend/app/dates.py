@@ -4,6 +4,8 @@ import calendar
 import re
 from datetime import date, timedelta
 
+HINDI_WEEKDAYS = ("somvaar", "mangalvaar", "budhvaar", "guruvaar", "shukravaar", "shanivaar", "ravivaar")
+
 WEEKDAYS = {
     "monday": 0,
     "somvar": 0,
@@ -80,3 +82,46 @@ def hindi_date(d: str | date, today: str | date) -> str:
     d = date.fromisoformat(d) if isinstance(d, str) else d
     today = date.fromisoformat(today) if isinstance(today, str) else today
     return {0: "aaj", 1: "kal", 2: "parso"}.get((d - today).days, f"{d:%A} ko")
+
+
+def chat_day(when: str, today: str) -> str:
+    relative = hindi_date(when, today)
+    return {"aaj": "आज", "kal": "कल", "parso": "परसों"}.get(
+        relative, date.fromisoformat(when).strftime("%d %b")
+    )
+
+
+DISPATCH_VERB = re.compile(r"\b(?:nikal\w*|nikl\w*|dispatc\w*|ship\w*|bhej\w*|left|leaves?|depart\w*|ravana)\b")
+ARRIVAL_VERB = re.compile(r"\b(?:pahunch\w*|pahuch\w*|arriv\w*|reach\w*|aayeng\w*|aayeg[ai])\b")
+
+
+def shipment_dates(text, today):
+    """Return the dispatch date, dispatch time note and separately reported arrival."""
+    logistics = re.split(r"\b(?:bill|invoice)\b", text)[0]
+    arrival = ARRIVAL_VERB.search(logistics)
+    if not arrival:
+        dispatch, eta = resolve_date(re.split(r"\b(?:gaadi|vehicle)\b", logistics)[0], today)
+        return dispatch, eta, None
+
+    before, after = logistics[:arrival.start()], logistics[arrival.end():]
+    departure = DISPATCH_VERB.search(logistics)
+    if not departure:
+        reported = resolve_date(after, today)[0] or resolve_date(before, today)[0]
+        return None, None, reported
+
+    # A date outside the two verbs belongs to the adjacent action. When the
+    # arrival date lies between the verbs, exclude it from the dispatch clause.
+    if departure.start() < arrival.start():
+        reported, _ = resolve_date(after, today)
+        dispatch_clause = before
+        if not reported:
+            reported, _ = resolve_date(before[departure.end():], today)
+            dispatch_clause = before[:departure.start()]
+    else:
+        reported, _ = resolve_date(before, today)
+        dispatch_clause = after
+        if not reported:
+            reported, _ = resolve_date(logistics[arrival.end():departure.start()], today)
+            dispatch_clause = logistics[departure.end():]
+    dispatch, eta = resolve_date(dispatch_clause, today)
+    return dispatch, eta, reported

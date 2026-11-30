@@ -1,0 +1,14 @@
+MUNSHI — LOCAL PRODUCT HANDOFF
+
+Open the interactive chat at /play/v6. The Bihar scenario follows five cupboards due tomorrow and a separate factory-stock coil order. Open /media/sarvam/index.html for the 24 prerecorded Hindi film turns, without a key. Film performances are distinct from the sample recordings used in the interactive API replay.
+
+Run from the unpacked product directory, with Python 3.12+ and Node 22.12+:
+  python3 -m venv .venv
+  . .venv/bin/activate
+  python3 -m pip install -r backend/requirements.txt
+  npm --prefix frontend ci
+  bash scripts/launch-v6.sh
+
+The launcher starts on http://127.0.0.1:3037/ with a fresh temporary local SQLite database. An optional first argument selects another port. Keys are not required; initial dependency installation uses the network. Type or choose a labeled bundled recording. To run the six-scene replay, open /capture/v6 and confirm Start demo replay only when willing to replace that instance's demo history. Merely visiting the page does not reset history. See README.md for the interactive steps and tests.
+
+Supplier threads, dispatch confirmation, the structured invoice and variance alert are local demo data and API behavior. No live WhatsApp, arbitrary invoice OCR, physical handset microphone verification, recovered payment or Docker acceptance is claimed. The separately delivered Munshi_FINAL_SARVAM.mp4 is the narrated film.

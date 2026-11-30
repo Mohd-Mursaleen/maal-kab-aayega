@@ -113,7 +113,26 @@ WORD_MAP = {
     "what": "व्हाट", "coming": "कमिंग", "today": "टुडे", "forwarded": "फॉरवर्डेड",
     "to": "टू", "previously": "प्रीवियस्ली", "now": "नाउ", "updated": "अपडेटेड",
     "that": "दैट", "not": "नॉट", "yours": "योर्स", "closed": "क्लोज़्ड",
-    "check": "चेक",
+    "check": "चेक", "rate": "रेट", "kilo": "किलो", "kg": "किलो",
+    "revised": "रिवाइज़्ड", "under": "अंडर", "review": "रिव्यू", "tol": "तोल",
+    "peti": "पेटी", "pickup": "पिकअप", "ready": "रेडी", "sheet": "शीट",
+    **dict(zip("somvaar mangalvaar budhvaar guruvaar shukravaar shanivaar ravivaar".split(), WEEKDAYS.values())),
+    "parcha": "पर्चा", "naya": "नया", "maanga": "माँगा", "pahunchne": "पहुँचने",
+    "pahunchega": "पहुँचेगा", "aayenge": "आएँगे", "time": "टाइम", "bataya": "बताया",
+    "hr": "एच आर", "cr": "सी आर",
+    **dict(zip("jan feb mar apr jun jul aug sep oct nov dec".split(),
+               "जनवरी फ़रवरी मार्च अप्रैल जून जुलाई अगस्त सितंबर अक्टूबर नवंबर दिसंबर".split())),
+    **dict(zip("mon tue wed thu fri sat sun".split(), WEEKDAYS.values())),
+    "niklenge": "निकलेंगे", "nikalenge": "निकलेंगे", "nikli": "निकली",
+    "pahunchenge": "पहुँचेंगे", "kya": "क्या", "bhi": "भी", "dekh": "देख",
+    "lena": "लेना", "wali": "वाली", "bhejna": "भेजना", "gayi": "गई",
+    "bolo": "बोलो", "hi": "ही", "nikaalo": "निकालो", "nikaal": "निकाल",
+    "pe": "पे", "chahiye": "चाहिए", "rs": "रुपये", "gst": "जी एस टी",
+    "zyada": "ज़्यादा", "karo": "करो", "mangao": "मँगाओ", "barabar": "बराबर",
+    "kam": "कम", "quantity": "क्वांटिटी", "zaroorat": "ज़रूरत",
+    "loading": "लोडिंग", "chal": "चल", "rahi": "रही", "owner": "मालिक",
+    "g": "जी", "vendor": "वेंडर", "unknown": "अननोन",
+    "reply": "रिप्लाई", "status": "स्टेटस", "in": "इन", "sent": "सेंट",
 }
 
 
@@ -187,8 +206,12 @@ def _to_speech(text: str, script: str) -> str:
     return " ".join(text.split())
 
 
-def to_speech(text: str) -> str:
-    return _to_speech(text, "dev")
+def to_speech(text: str, *, spell_unknown=False) -> str:
+    spoken = _to_speech(text, "dev")
+    if spell_unknown:
+        # Free-form dictation and forwarded identifiers may include new names.
+        spoken = re.sub("[A-Za-z]+", lambda m: " ".join(LETTER_DEV[c] for c in m[0].upper()), spoken)
+    return spoken
 
 
 def to_speech_roman(text: str) -> str:

@@ -9,6 +9,7 @@ from app.main import app
 def isolated_environment(monkeypatch, tmp_path):
     monkeypatch.setenv("DB_PATH", str(tmp_path / "test.db"))
     monkeypatch.setenv("TTS_DISABLED", "1")
+    monkeypatch.setenv("MUNSHI_PUBLIC", "0")
     monkeypatch.setenv("DEMO_TODAY", "2026-11-27")
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.delenv("SARVAM_API_KEY", raising=False)
@@ -30,9 +31,9 @@ def context():
     def make(chat="sharma", pending=None):
         return {
             "demo_today": "2026-11-27",
-            "chat_kind": "supplier"
+            "chat_kind": "vendor"
             if chat in ("sharma", "gupta", "patel")
-            else "storekeeper",
+            else "store",
             "open_pos": [po for po in pos if po["chat_id"] == chat]
             if chat in ("sharma", "gupta", "patel")
             else pos,

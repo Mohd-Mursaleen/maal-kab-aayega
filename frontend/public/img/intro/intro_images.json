@@ -1,0 +1,50 @@
+[
+  {
+    "id": "plate_factory",
+    "file": "plate_factory.png",
+    "cut": null,
+    "width": 1672,
+    "height": 941,
+    "prompt": "3D render in a blocky toy-like style (Roblox-like): characters built from simple boxes and cylinders, square heads with flat painted faces (two dot/oval eyes, simple mouth), no fingers (mitt/block hands), smooth plastic materials, soft studio lighting with gentle shadows, slightly saturated warm colours, shallow depth of field. Clean, cheerful, like a stylised animated short. Landscape 16:9, cinematic framing, subject large in frame. Indian small-factory setting in Pune. NO text, letters, numbers, logos or brands anywhere unless the prompt asks for a sign. No real people. No watermark.\nEmpty Pune fastener factory interior, wide master background plate. Match the reference's teal V-shaped coil cradle, empty at centre-left; idle grey presses on the right, racks of metal fasteners, honey-coloured window light and clear floor in foreground for a moving trolley. Entirely unoccupied; no lettering or numerals.\nUse widest landscape 16:9 canvas. Reference image is for visual continuity only."
+  },
+  {
+    "id": "plate_office",
+    "file": "plate_office.png",
+    "cut": null,
+    "width": 1672,
+    "height": 941,
+    "prompt": "3D render in a blocky toy-like style (Roblox-like): characters built from simple boxes and cylinders, square heads with flat painted faces (two dot/oval eyes, simple mouth), no fingers (mitt/block hands), smooth plastic materials, soft studio lighting with gentle shadows, slightly saturated warm colours, shallow depth of field. Clean, cheerful, like a stylised animated short. Landscape 16:9, cinematic framing, subject large in frame. Indian small-factory setting in Pune. NO text, letters, numbers, logos or brands anywhere unless the prompt asks for a sign. No real people. No watermark.\nUnoccupied owner’s office viewed from beside his chair, looking obliquely across the warm wooden desk and steel chai tumbler toward the teal-framed window to the quiet factory. Match the reference set and palette. No people, silhouettes, photographs, writing or numerals.\nUse widest landscape 16:9 canvas. Reference image is for visual continuity only."
+  },
+  {
+    "id": "verma_phone",
+    "file": "verma_phone.png",
+    "cut": "verma_phone_cut.png",
+    "width": 1672,
+    "height": 941,
+    "prompt": "3D render in a blocky toy-like style (Roblox-like): characters built from simple boxes and cylinders, square heads with flat painted faces (two dot/oval eyes, simple mouth), no fingers (mitt/block hands), smooth plastic materials, soft studio lighting with gentle shadows, slightly saturated warm colours, shallow depth of field. Clean, cheerful, like a stylised animated short. Landscape 16:9, cinematic framing, subject large in frame. Indian small-factory setting in Pune. NO text, letters, numbers, logos or brands anywhere unless the prompt asks for a sign. No real people. No watermark.\nVERMA JI (hero, factory owner, about 50): blocky, light-brown skin, short black hair with grey at the temples, neat black moustache, half-rim reading glasses pushed up on his head, light-blue half-sleeve shirt with a pen in the pocket, grey trousers, a phone always in his hand, a steel chai glass on his desk. Kind, tired, decisive.\nSingle isolated waist-up portrait of the reference owner with anxious brows looking at his raised black phone held in one block mitt. Other mitt visible, simple closed block. Face and clothes as reference. Show just the man with phone, no desk, no tumbler. Centered, room around all sides. Plain flat pure #00FF00 chroma backing, no cast shadow or green bounce.\nUse widest landscape 16:9 canvas. Reference image is for visual continuity only."
+  },
+  {
+    "id": "raju_trolley",
+    "file": "raju_trolley.png",
+    "cut": "raju_trolley_cut.png",
+    "width": 1672,
+    "height": 941,
+    "prompt": "3D render in a blocky toy-like style (Roblox-like): characters built from simple boxes and cylinders, square heads with flat painted faces (two dot/oval eyes, simple mouth), no fingers (mitt/block hands), smooth plastic materials, soft studio lighting with gentle shadows, slightly saturated warm colours, shallow depth of field. Clean, cheerful, like a stylised animated short. Landscape 16:9, cinematic framing, subject large in frame. Indian small-factory setting in Pune. NO text, letters, numbers, logos or brands anywhere unless the prompt asks for a sign. No real people. No watermark.\nRAJU (worker): young, blocky, blue overalls, yellow helmet, pushes an EMPTY yellow trolley.\nIsolate the young worker visible behind the owner in the reference; yellow hard hat, medium-blue bib overalls over a pale work shirt, dark shoes. Full-body strict side view pushing his EMPTY low yellow platform trolley rightwards. Both mitts reach handle, wheels and boots completely in frame. No other character. Plain uniform pure #00FF00 chroma backdrop, no shadow or green bounce.\nUse widest landscape 16:9 canvas. Reference image is for visual continuity only."
+  },
+  {
+    "id": "bills_pile",
+    "file": "bills_pile.png",
+    "cut": "bills_pile_cut.png",
+    "width": 1672,
+    "height": 941,
+    "prompt": "3D render in a blocky toy-like style (Roblox-like): characters built from simple boxes and cylinders, square heads with flat painted faces (two dot/oval eyes, simple mouth), no fingers (mitt/block hands), smooth plastic materials, soft studio lighting with gentle shadows, slightly saturated warm colours, shallow depth of field. Clean, cheerful, like a stylised animated short. Landscape 16:9, cinematic framing, subject large in frame. Indian small-factory setting in Pune. NO text, letters, numbers, logos or brands anywhere unless the prompt asks for a sign. No real people. No watermark.\nJust one slightly fanned, low stack of blank off-white bill and challan sheets as seen on the office desk in the reference. Angled three-quarter view, stepped paper silhouettes; toy-rendered scale and warm soft light. Entire isolated stack with clear margins, no desk or people, every sheet entirely unprinted. Uniform pure #00FF00 chroma backdrop without floor shadows or green bounce.\nUse widest landscape 16:9 canvas. Reference image is for visual continuity only."
+  },
+  {
+    "id": "lorry",
+    "file": "lorry.png",
+    "cut": "lorry_cut.png",
+    "width": 1672,
+    "height": 941,
+    "prompt": "3D render in a blocky toy-like style (Roblox-like): characters built from simple boxes and cylinders, square heads with flat painted faces (two dot/oval eyes, simple mouth), no fingers (mitt/block hands), smooth plastic materials, soft studio lighting with gentle shadows, slightly saturated warm colours, shallow depth of field. Clean, cheerful, like a stylised animated short. Landscape 16:9, cinematic framing, subject large in frame. Indian small-factory setting in Pune. NO text, letters, numbers, logos or brands anywhere unless the prompt asks for a sign. No real people. No watermark.\nThe Indian goods lorry glimpsed in the reference, as a single isolated orange-and-deep-teal-green decorated toy cargo truck, strict side elevation facing right, tires and bumpers fully inside frame, wooden cargo bed and covered load, window reveals empty cabin. Blank panels, no signage or characters, no marks resembling letters. Use darker blue-green painted parts distinct from the uniform pure #00FF00 chroma backing. No floor, cast shadow or green bounce.\nUse widest landscape 16:9 canvas. Reference image is for visual continuity only."
+  }
+]

@@ -1,7 +1,7 @@
 import pytest
 
 from app.extractor import extract
-from app.samples import all_samples
+from app.samples import legacy_samples
 
 SAMPLE_INTENTS = {
     "01_sharma_update": "supplier_update",
@@ -24,7 +24,7 @@ SAMPLE_INTENTS = {
 }
 
 
-@pytest.mark.parametrize("sample", all_samples(), ids=lambda sample: sample["id"])
+@pytest.mark.parametrize("sample", legacy_samples(), ids=lambda sample: sample["id"])
 def test_every_manifest_transcript(sample, context):
     waiting = {"kind": "which_po"} if sample["id"] == "07b_gupta_pick" else None
     result = extract(sample["transcript"], context(sample["chat_id"], waiting))
@@ -101,7 +101,7 @@ def test_offtopic(text, context):
 
 
 def test_independent_item_dates_and_omitted_qty(context):
-    result = extract(all_samples()[0]["transcript"], context())
+    result = extract(legacy_samples()[0]["transcript"], context())
     nut, washer = result["items"]
     assert (nut["qty"], nut["dispatch_date"], nut["eta_note"]) == (
         5000,
@@ -146,8 +146,8 @@ def test_fuzzy_item_vocabulary(context):
 )
 def test_tonnage(text, qty, context):
     result = extract(text, context("gupta"))
-    assert result["items"][0]["qty"] == qty
-    assert result["items"][0]["unit"] == "ton"
+    assert result["items"][0]["qty"] == qty * 1000
+    assert result["items"][0]["unit"] == "kg"
 
 
 def test_invoice_promise_is_not_a_dispatch_date(context):
@@ -165,6 +165,7 @@ def test_invoice_promise_is_not_a_dispatch_date(context):
         ("bill shaam ko", "shaam ko", "pending"),
         ("invoice kal", "kal", "pending"),
         ("bill bhej diya", None, "sent"),
+        ("I sent the invoice", None, "sent"),
     ],
 )
 def test_invoice_details(text, note, status, context):
@@ -175,7 +176,7 @@ def test_invoice_details(text, note, status, context):
 
 
 def test_two_po_entities_do_not_leak(context):
-    sample = next(sample for sample in all_samples() if sample["id"] == "08_two_pos")
+    sample = next(sample for sample in legacy_samples() if sample["id"] == "08_two_pos")
     first, second = extract(sample["transcript"], context("patel"))["updates"]
     assert (
         first["po_number"],

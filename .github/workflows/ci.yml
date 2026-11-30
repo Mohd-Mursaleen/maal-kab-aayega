@@ -49,3 +49,11 @@ jobs:
           PYTHONPATH: backend
           TTS_DISABLED: "1"
         run: pytest backend/tests -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Public workshop and archived frontend regressions
+        working-directory: frontend
+        run: npm ci && npm test && npm run build

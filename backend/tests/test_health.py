@@ -46,8 +46,8 @@ def test_frontend_routes_return_product_html(path):
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
-    assert "<title>Maal Kab Aayega</title>" in response.text
-    assert "<h1>Maal Kab Aayega</h1>" in response.text
+    assert "<title>Munshi | Bihar cupboard workshop</title>" in response.text
+    assert "<h1>Munshi</h1>" in response.text
 
 
 def test_missing_build_serves_inline_html(tmp_path):
@@ -60,11 +60,11 @@ def test_missing_build_serves_inline_html(tmp_path):
         for path in ("/", "/purchase-orders/example"):
             response = client.get(path)
             assert response.status_code == 200
-            assert "<h1>Maal Kab Aayega</h1>" in response.text
+            assert "<h1>Munshi</h1>" in response.text
 
 
 def test_built_frontend_serves_assets_and_spa_routes(tmp_path):
-    index = "<html><title>Maal Kab Aayega</title><h1>Maal Kab Aayega</h1></html>"
+    index = "<html><title>Munshi | Bihar cupboard workshop</title><h1>Munshi</h1></html>"
     (tmp_path / "index.html").write_text(index)
     (tmp_path / "app.js").write_text("console.log('frontend');")
 

@@ -1,5 +1,4 @@
 .wa-device { width:395px; height:849px; position:relative; color:#111B21; will-change:transform; }
-.wa-phone-label { position:absolute; bottom:calc(100% + 13px); left:50%; transform:translateX(-50%); white-space:nowrap; background:rgba(17,17,17,.8); color:white; font-size:15px; letter-spacing:.04em; text-transform:uppercase; padding:9px 17px; border-radius:30px; }
 .wa-bezel { width:395px; height:849px; padding:2.5px; background:#111; border-radius:44px; box-shadow:0 24px 70px #0006,0 0 0 1px #ffffff35,inset 0 0 0 1px #888; }
 .wa-screen { width:390px; height:844px; border-radius:36px; overflow:hidden; position:relative; display:flex; flex-direction:column; background:#EFEAE2; isolation:isolate; }
 .wa-status { height:34px; flex-shrink:0; background:#008069; color:#fff; display:flex; align-items:center; justify-content:space-between; padding:5px 22px 0; font-size:13px; }
@@ -33,17 +32,6 @@
 .wa-latency { font-size:10px; margin-right:auto; }
 .wa-sender { font-size:13px; font-weight:500; margin-bottom:4px; }
 .wa-forwarded { color:#8696A0; font-size:13px; font-style:italic; display:flex; gap:5px; margin-bottom:5px; align-items:center; }
-.wa-voice { min-width:252px; display:flex; align-items:center; gap:7px; padding:3px 0 1px; }
-.wa-voice-avatar { position:relative; display:flex; flex-shrink:0; }
-.wa-voice-avatar>span { color:#25D366; position:absolute; right:-4px; bottom:-3px; filter:drop-shadow(0 1px 1px #fff); }
-.wa-voice-avatar>span.wa-mic-played { color:#53BDEB; }
-.wa-voice-play { width:34px; height:34px; flex-shrink:0; border:0; background:transparent; color:#54656F; padding:3px; display:grid; place-items:center; }
-.wa-outgoing .wa-voice-play { color:#46565e; }
-.wa-voice-track { flex:1; min-width:0; padding-right:5px; }
-.wa-wave { height:26px; display:flex; gap:1px; align-items:center; position:relative; }
-.wa-wave i { width:2px; flex:1; max-width:3px; border-radius:3px; }
-.wa-scrub { width:11px; height:11px; border-radius:50%; background:#53BDEB; position:absolute; top:8px; transform:translateX(-50%); }
-.wa-duration { display:block; font-size:11px; color:#667781; margin-top:3px; }
 .wa-image-bubble { padding:2px; }.wa-image-bubble .wa-text { padding:5px 6px 0; }.wa-image-bubble .wa-meta { padding:0 6px 2px; }
 .wa-photo { display:block; width:240px; height:auto; max-width:100%; border-radius:6px; }
 .wa-image-bubble .wa-sender,.wa-image-bubble .wa-forwarded { padding:4px 6px 1px; }
@@ -56,9 +44,7 @@
 .wa-composer-area { flex-shrink:0; background:#F0F2F5; padding:5px 6px 6px; }
 .wa-composer { display:flex; align-items:center; gap:6px; }.wa-input { flex:1; display:flex; align-items:center; min-width:0; height:48px; background:#fff; border-radius:24px; padding:4px; color:#54656F; gap:2px; }
 .wa-placeholder { font-size:16px; color:#667781; flex:1; }.wa-input input { min-width:0; width:100%; border:0; outline:0; background:transparent; font-size:16px; color:#111B21; }
-.wa-mic { background:#008069; border:0; border-radius:50%; color:#fff; width:48px; height:48px; display:grid; place-items:center; flex-shrink:0; touch-action:none; }
-.wa-recording { display:flex; gap:8px; align-items:center; font-size:14px; color:#B42318; flex:1; }.wa-recording i,.recording-dot { width:8px; height:8px; border-radius:50%; background:#d92d20; animation:wa-pulse 1s infinite; }
-.wa-mic.is-recording { background:#d92d20; }
+.wa-send { background:#008069; border:0; border-radius:50%; color:#fff; width:48px; height:48px; display:grid; place-items:center; flex-shrink:0; touch-action:none; }
 .wa-list-screen { flex:1; min-height:0; display:flex; flex-direction:column; background:#fff; position:relative; }
 .wa-list-header { background:#008069; color:white; padding:12px 15px 12px 19px; display:flex; align-items:center; gap:8px; height:61px; flex-shrink:0; }
 .wa-list-header>strong { font-size:24px; font-weight:500; flex:1; letter-spacing:-.5px; }
@@ -76,3 +62,5 @@
 .wa-arrivals>strong { display:block; font-size:16px; color:#008069; padding:4px 0 8px; }.wa-arrivals>div { border-top:1px solid #E9EDEF; padding:9px 0; }.wa-arrivals b,.wa-arrivals span,.wa-arrivals small { display:block; }.wa-arrivals b { font-size:14px; font-weight:500; }.wa-arrivals span { font-size:14px; margin-top:3px; }.wa-arrivals small { font-size:12px; color:#667781; margin-top:4px; }
 .wa-empty { color:#667781; font-size:14px; text-align:center; padding:30px; }
 @keyframes wa-bounce { 50% { transform:translateY(-4px);opacity:.5; } }@keyframes wa-pulse { 50% { opacity:.3; } }
+.avatar-fallback{display:inline-grid;place-items:center;background:#cfddd4;color:#345646;font-weight:500}
+.agent-avatar{background:#008069;color:white}

@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
-import './styles.css'
+// Workshop owns its styles; legacy film CSS is intentionally not loaded.
 
 createRoot(document.getElementById('root')).render(<App />)

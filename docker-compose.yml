@@ -2,17 +2,32 @@ services:
   app:
     build: .
     ports:
-      - "3000:3000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:3000"
     environment:
-      - GROQ_API_KEY=${GROQ_API_KEY:-}
-      - SARVAM_API_KEY=${SARVAM_API_KEY:-}
-      - DEMO_TODAY=${DEMO_TODAY:-2026-11-27}
+      MUNSHI_PUBLIC: "1"
+      TTS_DISABLED: "1"
+      EDGE_TTS_FALLBACK: "0"
+      GROQ_API_KEY: "${GROQ_API_KEY:-}"
+      ALLOW_LIVE_STT: "${ALLOW_LIVE_STT:-0}"
+      DAILY_VOICE_LIMIT: "${DAILY_VOICE_LIMIT:-50}"
+      MAX_DEMO_SESSIONS: "${MAX_DEMO_SESSIONS:-500}"
+      COOKIE_SECURE: "${COOKIE_SECURE:-0}"
+      DEMO_TODAY: "${DEMO_TODAY:-2026-11-29}"
+      SESSION_DIR: /app/backend/data/sessions
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:3000/api/health"]
       interval: 5s
       timeout: 3s
       retries: 10
       start_period: 5s
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     restart: unless-stopped
     volumes:
       - mka_data:/app/backend/data

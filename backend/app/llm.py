@@ -191,6 +191,9 @@ def _validate(candidate: dict, rule: dict, context: dict) -> dict:
             return proposed if proposed in source_dates or model_date_cue else None
 
         merged = {**base, **update}
+        # Reported arrivals and receipt units come from the line's own text.
+        merged["arrival_date"] = base.get("arrival_date")
+        merged["received_unit"] = base.get("received_unit")
         if merged.get("po_number") is None:
             merged["po_number"] = base.get("po_number")
         for field in ("dispatch_date", "delay_date"):
@@ -198,6 +201,8 @@ def _validate(candidate: dict, rule: dict, context: dict) -> dict:
             if merged.get(field):
                 original = original or base.get("dispatch_date") or base.get("delay_date")
             merged[field] = merge_date(original, merged.get(field))
+            if base.get("arrival_date"):
+                merged[field] = base.get(field)
         items = update.get("items", base.get("items", []))
         if isinstance(items, list):
             known = {item["item"]: item for item in base.get("items", [])}
@@ -207,13 +212,21 @@ def _validate(candidate: dict, rule: dict, context: dict) -> dict:
                     raise ValueError("invalid item")
                 original = known.get(item.get("item"), {})
                 combined = {**original, **item}
+                combined["arrival_date"] = original.get("arrival_date")
                 combined["dispatch_date"] = merge_date(
                     original.get("dispatch_date"), combined.get("dispatch_date")
                 )
                 combined["eta_note"] = merge_eta_note(original, combined, source)
+                if original.get("arrival_date"):
+                    combined["dispatch_date"] = original.get("dispatch_date")
+                    combined["eta_note"] = original.get("eta_note")
                 merged["items"].append(combined)
         merged["eta_note"] = merge_eta_note(base, merged, source)
-        for field in ("vehicle_number", "invoice_status", "invoice_note"):
+        if update.get("invoice_status") not in (None, "pending", "sent"):
+            raise ValueError("invalid invoice status")
+        # A provider guess cannot turn a mere mention or a denial into a bill update.
+        merged["invoice_status"] = base.get("invoice_status")
+        for field in ("vehicle_number", "invoice_note"):
             if merged.get(field) is None:
                 merged[field] = base.get(field)
         note = merged.get("invoice_note")
@@ -251,8 +264,6 @@ def _validate(candidate: dict, rule: dict, context: dict) -> dict:
             canonical = vehicle_number(normalize_spoken(update["vehicle_number"]))
             if canonical:
                 update["vehicle_number"] = canonical
-        if update.get("invoice_status") not in (None, "pending", "sent"):
-            raise ValueError("invalid invoice status")
         if not isinstance(update.get("items", []), list):
             raise ValueError("invalid items")
         selected = (
@@ -304,11 +315,10 @@ def _validate(candidate: dict, rule: dict, context: dict) -> dict:
     return merged
 
 
-def extract_with_fallback(transcript: str, context: dict) -> dict:
-    rule = extract(transcript, context)
+def structured_response(system, data):
     key = os.getenv("GROQ_API_KEY", "").strip()
     if not key:
-        return rule
+        return None
     try:
         model = os.getenv("GROQ_LLM_MODEL", "openai/gpt-oss-120b")
         payload = {
@@ -316,11 +326,11 @@ def extract_with_fallback(transcript: str, context: dict) -> dict:
             "response_format": {"type": "json_object"},
             "temperature": 0,
             "messages": [
-                {"role": "system", "content": SYSTEM},
+                {"role": "system", "content": system},
                 {
                     "role": "user",
                     "content": json.dumps(
-                        _compact_context(context, normalize_spoken(transcript)),
+                        data,
                         ensure_ascii=False,
                         separators=(",", ":"),
                     ),
@@ -336,10 +346,7 @@ def extract_with_fallback(transcript: str, context: dict) -> dict:
             json=payload,
         )
         response.raise_for_status()
-        candidate = json.loads(response.json()["choices"][0]["message"]["content"])
-        if candidate.get("intent") == "unclear":
-            return rule
-        return _validate(candidate, rule, context)
+        return json.loads(response.json()["choices"][0]["message"]["content"])
     except Exception as exc:
         # Avoid logging request headers, transcripts, or credentials on provider errors.
         status = getattr(getattr(exc, "response", None), "status_code", None)
@@ -347,4 +354,17 @@ def extract_with_fallback(transcript: str, context: dict) -> dict:
             log.warning("Groq extraction failed (%s); using rules", status)
         else:
             log.warning("Groq extraction failed; using rules")
+        return None
+
+
+def extract_with_fallback(transcript: str, context: dict) -> dict:
+    rule = extract(transcript, context)
+    if not os.getenv("GROQ_API_KEY", "").strip():
+        return rule
+    candidate = structured_response(SYSTEM, _compact_context(context, normalize_spoken(transcript)))
+    if not isinstance(candidate, dict) or candidate.get("intent") == "unclear":
+        return rule
+    try:
+        return _validate(candidate, rule, context)
+    except (TypeError, ValueError, KeyError):
         return rule

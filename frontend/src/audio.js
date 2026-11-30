@@ -1,163 +1,94 @@
-import { useSyncExternalStore } from 'react'
-
-// Exactly one owner for real clips, browser Hindi speech, or transcript timing.
-let snapshot = { key: null, text: '', playing: false, progress: 0, duration: 0, missing: [], error: '' }
-const listeners = new Set()
-let player, ticker, resolvePlayback, utterance, synthesis, audioContext, speechText = ''
-let mode = '', elapsed = 0, lastTick = 0, stalled = 0, previousTime = 0, generation = 0
-const update = (patch) => { snapshot = { ...snapshot, ...patch }; listeners.forEach((fn) => fn()) }
-const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn) }
-export const useAudio = () => useSyncExternalStore(subscribe, () => snapshot)
-export const getAudio = () => snapshot
-const estimatedDuration = () => Math.max(.8, snapshot.text.length * .055)
-
-function releaseMedia() {
-  if (!player) return
-  player.onended = player.onerror = player.ontimeupdate = player.onloadedmetadata = player.onplaying = null
-  player.pause()
-  player.removeAttribute('src')
-  player.load()
-  player = null
+// The start gesture unlocks the one context used by narration, cues and the pad.
+let context
+const buffers = new Map()
+export function unlockAudio() {
+  const AudioContext = globalThis.window?.AudioContext || globalThis.window?.webkitAudioContext
+  if (!AudioContext) return
+  context ||= new AudioContext()
+  context.resume().catch(() => {})
+  const source = context.createBufferSource()
+  source.buffer = context.createBuffer(1, 1, 22050)
+  source.connect(context.destination)
+  source.start()
 }
-function release() {
-  generation++
-  clearInterval(ticker)
-  releaseMedia()
-  if (utterance) {
-    utterance.onend = utterance.onerror = utterance.onboundary = null
-    synthesis?.cancel()
-  }
-  utterance = synthesis = null
-  mode = ''
+async function optional(url, options) {
+  try {
+    const response = await fetch(url, options)
+    if (response.ok && !response.headers.get('content-type')?.includes('text/html')) return response
+  } catch { /* Optional local media can be absent while building the story. */ }
 }
-function finish(error = '') {
-  release()
-  update({ playing: false, progress: 1, ...(error ? { error } : {}) })
-  const resolve = resolvePlayback
-  resolvePlayback = null
-  resolve?.()
+function load(url) {
+  if (!context) return Promise.resolve(null)
+  if (!buffers.has(url)) buffers.set(url, (async () => {
+    const response = await optional(url)
+    if (response) return context.decodeAudioData(await response.arrayBuffer())
+  })().catch(() => null).then(buffer => {
+    if (!buffer) buffers.delete(url)
+    return buffer
+  }))
+  return buffers.get(url)
 }
-export function stopAudio(clearMissing = false) {
-  release()
-  const resolve = resolvePlayback
-  resolvePlayback = null
-  update({ key: null, text: '', playing: false, progress: 0, error: '', ...(clearMissing ? { missing: [] } : {}) })
-  resolve?.()
+const db = value => 10 ** (value / 20)
+let pad, padGain, voice, active = false
+const effects = new Set()
+let audioEpoch = 0
+function start(buffer, output, offset = 0, loop = false) {
+  if (!buffer || !context || (!loop && offset >= buffer.duration)) return
+  const source = context.createBufferSource()
+  source.buffer = buffer
+  source.loop = loop
+  source.connect(output)
+  source.start(0, offset)
+  return source
 }
-export function pauseAudio() {
-  update({ playing: false })
-  player?.pause()
-  if (utterance) synthesis?.pause()
+function volume(speaking) {
+  if (padGain) padGain.gain.setTargetAtTime(db(speaking ? -32 : -24), context.currentTime, .07)
 }
-export function resumeAudio() {
-  if (!snapshot.key || snapshot.progress >= 1) return
-  lastTick = performance.now()
-  update({ playing: true })
-  if (utterance) synthesis?.resume()
-  if (mode === 'voices' && snapshot.text && hindiVoice()) speak()
-  if (player) {
-    const audio = player
-    audio.play().then(() => { if (player === audio && !snapshot.playing) audio.pause() }).catch(() => { if (player === audio) startFallback() })
+export function stopVoice() {
+  if (voice) { voice.onended = null; voice.stop(); voice = null }
+  volume(false)
+}
+export function narrate(buffer, offset) {
+  stopVoice()
+  if (!active) return
+  voice = start(buffer, context?.destination, offset)
+  if (voice) {
+    volume(true)
+    voice.onended = () => { voice = null; volume(false) }
   }
 }
-function hindiVoice() {
-  return synthesis?.getVoices().find((voice) => /^hi[-_]IN$/i.test(voice.lang))
-}
-function speak() {
-  if (!snapshot.playing) return
-  const voice = hindiVoice()
-  if (!voice) { mode = 'voices'; elapsed = 0; return }
-  mode = 'speech'
-  elapsed = 0
-  const token = generation
-  utterance = new window.SpeechSynthesisUtterance(speechText || snapshot.text)
-  utterance.voice = voice
-  utterance.lang = 'hi-IN'
-  utterance.onend = () => { if (token === generation) finish() }
-  utterance.onerror = () => { if (token === generation) finish('Browser Hindi speech unavailable') }
-  utterance.onboundary = (event) => {
-    if (token === generation && snapshot.playing && Number.isFinite(event.charIndex)) update({ progress: Math.min(.99, event.charIndex / Math.max(1, (speechText || snapshot.text).length)) })
-  }
-  update({ error: 'Using browser Hindi speech' })
-  try { synthesis.resume(); synthesis.speak(utterance) } catch { finish('Browser Hindi speech unavailable') }
-}
-function startFallback() {
-  if (mode !== 'media') return
-  releaseMedia() // Never synthesize over an active clip, including a stalled stream.
-  synthesis = typeof window !== 'undefined' ? window.speechSynthesis : null
-  mode = 'voices'
-  elapsed = 0
-  lastTick = performance.now()
-  update({ duration: estimatedDuration(), progress: 0 })
-  if (snapshot.text && synthesis && window.SpeechSynthesisUtterance && hindiVoice()) speak()
-}
-function tick() {
-  const now = performance.now()
-  const delta = now - lastTick
-  lastTick = now
-  if (!snapshot.playing) return
-  elapsed += delta
-  if (mode === 'media') {
-    if (player?.currentTime > previousTime) { stalled = 0; previousTime = player.currentTime }
-    else stalled += delta
-    if (stalled >= 8000) {
-      if (player?.src) update({ missing: [...new Set([...snapshot.missing, player.src])] })
-      startFallback()
-    }
-  } else if (mode === 'voices') {
-    // Chromium may populate voices asynchronously. Give it a bounded opportunity.
-    if (snapshot.text && synthesis && window.SpeechSynthesisUtterance && hindiVoice()) speak()
-    else if (elapsed >= 350) { mode = 'timer'; elapsed = 0; update({ error: 'Hindi voice unavailable · following transcript' }) }
-  } else if (mode === 'timer') {
-    update({ progress: Math.min(1, elapsed / (snapshot.duration * 1000)) })
-    if (elapsed >= snapshot.duration * 1000) finish()
-  } else if (mode === 'speech') {
-    update({ progress: Math.max(snapshot.progress, Math.min(.99, elapsed / (snapshot.duration * 1000))) })
-    // Some engines never fire onend/onerror. Count active time, so pause is safe.
-    if (elapsed > (snapshot.duration * 2 + 8) * 1000) finish('Browser Hindi speech timed out')
+export function resumeSound(padBuffer) {
+  active = true
+  context?.resume().catch(() => {})
+  if (!pad && padBuffer) {
+    padGain = context.createGain()
+    padGain.gain.value = db(-24)
+    padGain.connect(context.destination)
+    pad = start(padBuffer, padGain, 0, true)
   }
 }
-export function playUrl(url, { key = url || 'speech', text = '', speech_text = '' } = {}) {
-  stopAudio()
-  speechText = speech_text
-  update({ key, text, playing: true, duration: Math.max(1, text.length * .055), progress: 0 })
-  mode = 'media'; elapsed = stalled = previousTime = 0; lastTick = performance.now()
-  return new Promise((resolve) => {
-    resolvePlayback = resolve
-    ticker = setInterval(tick, 50)
-    if (!url || snapshot.missing.includes(url)) { startFallback(); return }
-    let audio
-    try { audio = new Audio(url) } catch { startFallback(); return }
-    player = audio
-    const failed = () => {
-      if (player !== audio) return
-      update({ missing: [...new Set([...snapshot.missing, url])] })
-      startFallback()
-    }
-    audio.onloadedmetadata = () => { if (Number.isFinite(audio.duration)) update({ duration: audio.duration }) }
-    audio.ontimeupdate = () => {
-      if (player === audio && snapshot.playing && Number.isFinite(audio.duration) && audio.duration > 0) update({ progress: Math.min(1, audio.currentTime / audio.duration) })
-    }
-    audio.onended = () => { if (player === audio) finish() }
-    audio.onerror = failed
-    audio.play().then(() => { if (player === audio && !snapshot.playing) audio.pause() }).catch(failed)
+export function pauseSound() {
+  audioEpoch++
+  active = false
+  stopVoice()
+  for (const s of effects) s.stop()
+  effects.clear()
+  context?.suspend().catch(() => {})
+}
+export function endSound() {
+  pauseSound()
+  if (pad) { pad.stop(); pad = null; padGain.disconnect(); padGain = null }
+}
+export function playCue(name) {
+  const epoch = audioEpoch
+  load('/sfx/' + name + '.mp3').then(buffer => {
+    if (!active || epoch !== audioEpoch || !buffer) return
+    const src = start(buffer, context.destination)
+    effects.add(src)
+    src.onended = () => effects.delete(src)
   })
 }
-export function playAudio({ key, url, text, speech_text }, { autoplay = false } = {}) {
-  if (!autoplay && snapshot.key === key && snapshot.progress < 1) {
-    if (snapshot.playing) pauseAudio(); else resumeAudio()
-    return
-  }
-  return playUrl(url, { key, text, speech_text })
-}
-export function unlockAudio() {
-  const AudioContext = window.AudioContext || window.webkitAudioContext
-  if (AudioContext) {
-    audioContext ||= new AudioContext()
-    audioContext.resume().catch(() => {})
-    const source = audioContext.createBufferSource()
-    source.buffer = audioContext.createBuffer(1, 1, 22050)
-    source.connect(audioContext.destination)
-    source.start()
-  }
+export async function prepareMedia(clips) {
+  const entries = await Promise.all([...new Set(clips.map(c => c.url).filter(Boolean))].map(async url => [url, await load(url)]))
+  return { voices: new Map(entries), pad: await load('/music/pad.mp3') }
 }

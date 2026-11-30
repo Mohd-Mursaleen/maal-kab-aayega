@@ -1,0 +1,263 @@
+[
+  {
+    "row": 1,
+    "id": "ek_jagah",
+    "speaker": "kabir",
+    "text": "Ab main ek jagah bolta hoon.",
+    "speech_text": "अब मैं एक जगह बोलता हूँ।",
+    "file": "/audio/story/01_ek_jagah.mp3",
+    "duration_s": 1.603492,
+    "pace": 1.2,
+    "whisper_text": " अब मैं एक जगा बोलता हूँ.",
+    "whisper_words": [
+      {
+        "word": "अब",
+        "start": 0,
+        "end": 0.16
+      },
+      {
+        "word": "मैं",
+        "start": 0.16,
+        "end": 0.24
+      },
+      {
+        "word": "एक",
+        "start": 0.24,
+        "end": 0.54
+      },
+      {
+        "word": "जगा",
+        "start": 0.54,
+        "end": 1.16
+      },
+      {
+        "word": "बोलता",
+        "start": 1.16,
+        "end": 1.48
+      },
+      {
+        "word": "हूँ.",
+        "start": 1.48,
+        "end": 1.58
+      }
+    ]
+  },
+  {
+    "row": 3,
+    "id": "sawaal",
+    "speaker": "kabir",
+    "text": "Dono ko sawaal gaya.",
+    "speech_text": "दोनों को सवाल गया।",
+    "file": "/audio/story/03_sawaal.mp3",
+    "duration_s": 1.199637,
+    "pace": 1.2,
+    "whisper_text": " दोनों को सवाल गया.",
+    "whisper_words": [
+      {
+        "word": "दोनों",
+        "start": 0,
+        "end": 0.36
+      },
+      {
+        "word": "को",
+        "start": 0.36,
+        "end": 0.48
+      },
+      {
+        "word": "सवाल",
+        "start": 0.48,
+        "end": 0.92
+      },
+      {
+        "word": "गया.",
+        "start": 0.92,
+        "end": 1.2
+      }
+    ]
+  },
+  {
+    "row": "4b",
+    "id": "gaadi_nikli",
+    "speaker": "kabir",
+    "text": "Gaadi nikli.",
+    "speech_text": "गाड़ी निकली।",
+    "file": "/audio/story/04b_gaadi_nikli.mp3",
+    "duration_s": 0.591791,
+    "pace": 1.2,
+    "whisper_text": " गाड़ी निकली",
+    "whisper_words": [
+      {
+        "word": "गाड़ी",
+        "start": 0,
+        "end": 0.24
+      },
+      {
+        "word": "निकली",
+        "start": 0.24,
+        "end": 0.52
+      }
+    ]
+  },
+  {
+    "row": "5b",
+    "id": "chahiye_kal",
+    "speaker": "kabir",
+    "text": "Ravivaar? Chahiye kal.",
+    "speech_text": "रविवार? चाहिए कल।",
+    "file": "/audio/story/05b_chahiye_kal.mp3",
+    "duration_s": 1.390567,
+    "pace": 1.2,
+    "whisper_text": " रविवार, चाहिए कल।",
+    "whisper_words": [
+      {
+        "word": "रविवार,",
+        "start": 0,
+        "end": 0.88
+      },
+      {
+        "word": "चाहिए",
+        "start": 0.88,
+        "end": 1.12
+      },
+      {
+        "word": "कल।",
+        "start": 1.12,
+        "end": 1.42
+      }
+    ]
+  },
+  {
+    "row": 8,
+    "id": "gupta_bill",
+    "speaker": "kabir",
+    "text": "Gupta ka bill aaya.",
+    "speech_text": "गुप्ता का बिल, आया।",
+    "file": "/audio/story/08_gupta_bill.mp3",
+    "duration_s": 1.279683,
+    "pace": 1.2,
+    "whisper_text": " गुप्ता का बिल आया,",
+    "whisper_words": [
+      {
+        "word": "गुप्ता",
+        "start": 0,
+        "end": 0.32
+      },
+      {
+        "word": "का",
+        "start": 0.32,
+        "end": 0.46
+      },
+      {
+        "word": "बिल",
+        "start": 0.46,
+        "end": 0.72
+      },
+      {
+        "word": "आया,",
+        "start": 0.72,
+        "end": 1.52
+      }
+    ]
+  },
+  {
+    "row": "8b",
+    "id": "bill_rate",
+    "speaker": "kabir",
+    "text": "Order baasath. Bill adsath. Do hazaar kilo pe baarah hazaar zyada.",
+    "speech_text": "ऑर्डर बासठ। बिल अड़सठ। दो हज़ार किलो पे बारह हज़ार ज़्यादा।",
+    "file": "/audio/story/08b_bill_rate.mp3",
+    "duration_s": 3.864762,
+    "pace": 1.2,
+    "whisper_text": " ओर्डर 62, बिल 68, 2000 किलो पे 12,000 जादा.",
+    "whisper_words": [
+      {
+        "word": "ओर्डर",
+        "start": 0,
+        "end": 0.28
+      },
+      {
+        "word": "62,",
+        "start": 0.28,
+        "end": 0.94
+      },
+      {
+        "word": "बिल",
+        "start": 0.94,
+        "end": 1.1
+      },
+      {
+        "word": "68,",
+        "start": 1.1,
+        "end": 1.74
+      },
+      {
+        "word": "2000",
+        "start": 1.74,
+        "end": 2.02
+      },
+      {
+        "word": "किलो",
+        "start": 2.02,
+        "end": 2.38
+      },
+      {
+        "word": "पे",
+        "start": 2.38,
+        "end": 2.58
+      },
+      {
+        "word": "12,000",
+        "start": 2.58,
+        "end": 3.42
+      },
+      {
+        "word": "जादा.",
+        "start": 3.42,
+        "end": 4.12
+      }
+    ]
+  },
+  {
+    "row": 10,
+    "id": "payment",
+    "speaker": "kabir",
+    "text": "Galat bill, payment se pehle pakda.",
+    "speech_text": "गलत बिल, पेमेंट से पहले पकड़ा।",
+    "file": "/audio/story/10_payment.mp3",
+    "duration_s": 1.894649,
+    "pace": 1.2,
+    "whisper_text": " गलत बिल पेमेंट से पहले पकड़ा.",
+    "whisper_words": [
+      {
+        "word": "गलत",
+        "start": 0,
+        "end": 0.28
+      },
+      {
+        "word": "बिल",
+        "start": 0.28,
+        "end": 0.48
+      },
+      {
+        "word": "पेमेंट",
+        "start": 0.48,
+        "end": 1.12
+      },
+      {
+        "word": "से",
+        "start": 1.12,
+        "end": 1.26
+      },
+      {
+        "word": "पहले",
+        "start": 1.26,
+        "end": 1.48
+      },
+      {
+        "word": "पकड़ा.",
+        "start": 1.48,
+        "end": 2.14
+      }
+    ]
+  }
+]

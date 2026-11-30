@@ -1,0 +1,194 @@
+[
+  {
+    "id": "T01",
+    "role": "Narrator",
+    "hi": "ये वर्मा जी हैं। बिहार में छोटी फैक्ट्री चलाते हैं। स्टील की अलमारियाँ बनाते हैं। रोज़ किसी से कॉइल, किसी से नट, या कुछ और सामान मँगवाना पड़ता है।",
+    "en": "Meet Mr. Verma. He runs a small factory in Bihar making steel cupboards. Every day he orders coils, nuts or other supplies from different vendors.",
+    "wav_sha256": "1349b616ca66b8bab9b3469d249658b5f030acbc98788ad69e8b61125e7b3569",
+    "mp3_sha256": "204e60636553c325cae969f947b6a0f53ff47d7b341a7839954191778658afef"
+  },
+  {
+    "id": "T02",
+    "role": "Worker",
+    "hi": "सर, कल पाँच अलमारियाँ तैयार करनी हैं। कॉइल अभी तक नहीं आई।",
+    "en": "Sir, five cupboards are due tomorrow. The coil still hasn’t arrived.",
+    "wav_sha256": "5bb7986da2a9e93a4c25ad3d1d1069a73466873a0ef6d4a564d79e56c5bbec1e",
+    "mp3_sha256": "25dd9b39a9ba45276be79cba98c6eeb0f400f4ce1aa3d629fba771ab2a2b0497"
+  },
+  {
+    "id": "T03",
+    "role": "Verma ji",
+    "hi": "देखता हूँ।",
+    "en": "I’ll check.",
+    "wav_sha256": "ff730982fbc5def2307a63b21f703f36cd586fe80f345f77eeec2b1733e8179f",
+    "mp3_sha256": "79fbf0c205fd5b0933ee9339200f6df1d079319e0f107b5dfd7c31921e9f46d5"
+  },
+  {
+    "id": "T04",
+    "role": "Narrator",
+    "hi": "व्हाट्सऐप खोलो तो कोई बिल भेज रहा है, कोई ‘कल पक्का’ बोल रहा है। और कोई... गुड मॉर्निंग! किससे क्या माल आना है, कब आएगा, क्यों नहीं आया... सब वर्मा जी को याद रखना पड़ता है।",
+    "en": "Open WhatsApp. One person sends a bill, another promises “tomorrow, for sure.” And someone else… “Good morning!” Who’s sending what? When is it due? Why isn’t it here? Mr. Verma has to remember it all.",
+    "wav_sha256": "a796e3380e1bbd8eb2de69e6f3f65b64c767578c3c42dd6df10ff56db7115fa9",
+    "mp3_sha256": "5fc3649ebde878124355336e7b7b16739c5939405108dcf3259b05b4b86fd269"
+  },
+  {
+    "id": "T05",
+    "role": "Verma ji",
+    "hi": "अरे, गुप्ता क्या बोल रहा है? ये तो पुराना बिल है...",
+    "en": "What’s Gupta talking about? This is an old bill…",
+    "wav_sha256": "819def52aca195657547bd26d6b258cb335c281a6673547e0ca9ca577dfa61d0",
+    "mp3_sha256": "51aa464f0331327713e93255395bd08f7e45cab7768adad8bd953adb4116e9aa"
+  },
+  {
+    "id": "T06",
+    "role": "Gupta",
+    "hi": "सर, माफ़ करना। माल लोड करने वाला लड़का छुट्टी पर है। कॉइल आज नहीं भेज पाएँगे। एक दिन और लगेगा।",
+    "en": "Sorry, sir. The guy who loads the truck is on leave. We can’t send the coil today. It’ll take another day.",
+    "wav_sha256": "9d68ee117586c3003f58dcb323ba2cc25d95786056e359cbfe5440d45fbd4abb",
+    "mp3_sha256": "b375799027bc08f540d74a7f59fe3a901371ed361dfdbaf14ace40f9b6721be6"
+  },
+  {
+    "id": "T07",
+    "role": "Verma ji",
+    "hi": "अरे, अब बता रहे हो? आज अलमारियाँ बनानी थीं! पहले बता देते ना!",
+    "en": "You’re telling me now? We had cupboards to make today! You could’ve told me sooner!",
+    "wav_sha256": "98b59c9d1831bcc46dc2b5dd4b048d364393ce55caa2ae94f8b60c521a6735e4",
+    "mp3_sha256": "25e6f16fe8c3f8fb787d63a196b6ee01341182e9567558e30b515ac51639f559"
+  },
+  {
+    "id": "T08",
+    "role": "Narrator",
+    "hi": "माल लेट होने का पता भी लेट चला। दूसरा इंतज़ाम नहीं हो पाया। और फैक्ट्री का काम रुक गया।",
+    "en": "He heard about the delay too late. There was no time to get supplies elsewhere. Work at the factory stopped.",
+    "wav_sha256": "5cf3212c0e8d680c19bfd050c3603ec115992e5fedb16a10917e18ae2de9db5c",
+    "mp3_sha256": "f5d62ff22bd5429648a35797b9749cb9e05cd93591c61a528aef1d5493556f05"
+  },
+  {
+    "id": "T09",
+    "role": "Verma ji",
+    "hi": "हर बार यही टेंशन। गुप्ता की कॉइल, शर्मा के नट... दिन भर इनके पीछे लगो।",
+    "en": "It’s the same headache every time. Gupta’s coil, Sharma’s nuts… I spend all day chasing them.",
+    "wav_sha256": "40519f4352bbfe16a5f08b99d8164abdd828648261b50ca4b90c04cf9ad90b44",
+    "mp3_sha256": "06fe046a38d9e869181b553a13eb987840fac579a4b86989b0d281cda84f4497"
+  },
+  {
+    "id": "T10",
+    "role": "Narrator",
+    "hi": "लेकिन अब वर्मा जी के पास है मुंशी। वो बोलते हैं, मुंशी वेंडर्स से अपडेट लेता है। जवाब एक ही चैट में।",
+    "en": "Now Mr. Verma has Munshi. He just asks, and Munshi gets updates from the vendors. The replies come in one chat.",
+    "wav_sha256": "96aa36decdc6c80069545dc57a045d0668dfcbbc192b45837c8f9bc90c3a9786",
+    "mp3_sha256": "d0fc297d5a136b61ed92d778cc0e3255a56139b26ac225f45e8a2bceb0e4c901"
+  },
+  {
+    "id": "T11",
+    "role": "Verma ji",
+    "hi": "मुंशी, कॉइल का पता करो। शर्मा से नट भी पूछ लो।",
+    "en": "Munshi, check on the coil. Ask Sharma about the nuts too.",
+    "wav_sha256": "b7efdc6d6b6b88753276bdb7e148252abdb5f7a3e98b79735b8ca781666bc33d",
+    "mp3_sha256": "63c37148e082a70b6598498a32321b4ae1f9673edf0b841ca0a109e28e703de8"
+  },
+  {
+    "id": "T12",
+    "role": "Sharma",
+    "hi": "सर, गाड़ी खराब हो गई। नट कल सुबह निकलेंगे, परसों पहुँचेंगे।",
+    "en": "Sir, the truck broke down. The nuts will leave tomorrow morning and arrive the day after.",
+    "wav_sha256": "680f2469c31e7486047bec631f9653e5c6f18e545b8b102734c3d2983f87927c",
+    "mp3_sha256": "cbb9dd4cb5705716809f07690db79371fe55a00c97c80c5c155dcfff3cee6235"
+  },
+  {
+    "id": "T13",
+    "role": "Munshi",
+    "hi": "शर्मा के नट एक दिन लेट आएँगे। कल चाहिए थे, परसों पहुँचेंगे। उनकी गाड़ी खराब है।",
+    "en": "Sharma’s nuts will be a day late. They were due tomorrow and will arrive the day after. His truck broke down.",
+    "wav_sha256": "b17f6352236e9e11a4bc687d6baec4d4565383985f39552d7f38ea1d09f02861",
+    "mp3_sha256": "f6f21b968c5d3d104b28eb29b394b8e69f809797300b42d951961b06de4ad24c"
+  },
+  {
+    "id": "T14",
+    "role": "Verma ji",
+    "hi": "विक्रम से पूछो, नट आज भेज सकते हैं क्या?",
+    "en": "Ask Vikram if he can send the nuts today.",
+    "wav_sha256": "2d15a4e54e2a7b82067333a9eb007dacb8c873f163644314c592e36ff59530c0",
+    "mp3_sha256": "6cd6c86c167fb6e204d4b23c7ae3ad2a8b01f84457e2ef67c1a3573efbdf1923"
+  },
+  {
+    "id": "T15",
+    "role": "Vikram",
+    "hi": "हाँ सर, नट हैं। आज शाम भेज दूँगा।",
+    "en": "Yes, sir. I’ve got the nuts. I’ll send them this evening.",
+    "wav_sha256": "2cc0d95dcfca2275aaea6d09a20443b4488d348e5efe2ceeb608bca503f8d98b",
+    "mp3_sha256": "e82843a2e02920eba4fd5a627eee27acb10ec9921761a2fd9e1e11ebad46e120"
+  },
+  {
+    "id": "T16",
+    "role": "Narrator",
+    "hi": "इस बार पहले पता चल गया। दूसरे वेंडर से आज भेजने की बात पक्की हो गई।",
+    "en": "This time he heard early. Another vendor agreed to send the nuts today.",
+    "wav_sha256": "7ad339f64d20a616874b131a5d3adfaf6dbfc3ddeabd8161672b20c9755267e5",
+    "mp3_sha256": "cc5609fefe6c29b67b9bd7703e99256bd689ebcb181cc365135c106a6c212ff3"
+  },
+  {
+    "id": "T17",
+    "role": "Narrator",
+    "hi": "गुप्ता की कॉइल आ गई। बिल आया तो मुंशी ने ऑर्डर से मिला लिया।",
+    "en": "Gupta’s coil arrived. When the bill came in, Munshi checked it against the order.",
+    "wav_sha256": "2ce1ba082d258b43c13abb5d7241e4fc18fcaa91dbc452a6e3b4c480ef4fb400",
+    "mp3_sha256": "3c42ea927d98a03f5c9ff6d45e0012ebbcf78fcdeefac2d37fab0107da9668f4"
+  },
+  {
+    "id": "T18",
+    "role": "Munshi",
+    "hi": "ऑर्डर में बासठ रुपये किलो तय था। गुप्ता के बिल में अड़सठ लगे हैं। दो हज़ार किलो पे बारह हज़ार रुपये ज़्यादा, जीएसटी से पहले।",
+    "en": "The agreed price was ₹62 per kilo. Gupta billed ₹68. On 2,000 kilos, that’s ₹12,000 extra before GST.",
+    "wav_sha256": "674be263733fa2aad35d2a7c6c325c07a611b7608c3c7a9a60b91eb5b7fa3fbf",
+    "mp3_sha256": "f181530d8e11b5acf9abe8bed3f821886b08834f946e713b8fdabb889bba717b"
+  },
+  {
+    "id": "T19",
+    "role": "Verma ji",
+    "hi": "ये गुप्ता को भेजो। बोलो, बासठ तय हुआ था। बिल ठीक करके दोबारा भेजे।",
+    "en": "Send that to Gupta. Tell him we agreed on ₹62. Ask him to correct the bill and send it again.",
+    "wav_sha256": "4d334440635e4b79ddace66a3a361743b4502b5d2ab2277b279891692eebd649",
+    "mp3_sha256": "e2642b205d55fc7ffd3ac1f1f2e6e42bf3b86aa6aa0f0e88455b0b6f9c4f93be"
+  },
+  {
+    "id": "T20",
+    "role": "Munshi",
+    "hi": "गुप्ता से रिवाइज़्ड बिल माँग लिया है।",
+    "en": "I’ve asked Gupta for a revised bill.",
+    "wav_sha256": "7ca51fe01821bfffda332dac70b72a02d982bfa21919febd8429fe53384b3979",
+    "mp3_sha256": "70674bb9deb4f5129c95474ed97a2bc999899678ea561dea9cd98418752f9f00"
+  },
+  {
+    "id": "T21",
+    "role": "Worker",
+    "hi": "सर, अब क्या काम लगाऊँ?",
+    "en": "Sir, what should I work on now?",
+    "wav_sha256": "9e00d9d13c149c16fd6463cbb9f00ec764c482dbbfad4387a73dde52b654a62e",
+    "mp3_sha256": "715e2ace4a8341e3dbb9cf96bed14b80532db474f8fdeecd19aff4735165ca67"
+  },
+  {
+    "id": "T22",
+    "role": "Verma ji",
+    "hi": "अलमारी के पैनल काटना शुरू करो। गुप्ता की कॉइल आ गई है। नट आएँगे तो असेंबली कर लेंगे।",
+    "en": "Start cutting the cupboard panels. Gupta’s coil is here. We’ll assemble the cupboards when the nuts arrive.",
+    "wav_sha256": "0a5082f7ebdfbdc15c4842e9597b07efaa1d0f9eec074989b2647926a31c0eb7",
+    "mp3_sha256": "a194b39b595745711f0a264853166b5cd461abb80e06638d0c5012e4ea8c7c3c"
+  },
+  {
+    "id": "T23",
+    "role": "Narrator",
+    "hi": "अब वर्मा जी को पता है, क्या आ गया, क्या लेट है, और अगला काम क्या लगाना है।",
+    "en": "Now Mr. Verma knows what’s arrived, what’s late and what work to assign next.",
+    "wav_sha256": "05de917a70400a07012709fead410db95b126fcf3f1ab00913190ed377fa4631",
+    "mp3_sha256": "2b4286ae8bfe29bb618c80f3a760cf4779407e07b6bec5ba07bb2a7280d64986"
+  },
+  {
+    "id": "T24",
+    "role": "Narrator",
+    "hi": "हर वेंडर के पीछे आप नहीं। अब मुंशी है ना।",
+    "en": "You don’t have to chase every vendor. You’ve got Munshi.",
+    "wav_sha256": "ca05cbdee81153718ed34d35440f574c447dac7399be8fd3333e87f05d02552a",
+    "mp3_sha256": "ac88a3a2a5ca21f379ca546aae32f798a271892cfab116ec63f334ec10a19a18"
+  }
+]

@@ -1,30 +1,35 @@
+import VoiceNote from './VoiceNote.jsx'
 import { motion } from 'framer-motion'
 import Icon from '../Icons.jsx'
-import { dayLabel, formatNumber, relativeDate } from '../api.js'
-import VoiceNote from './VoiceNote.jsx'
 import { bubbleMotion } from './motion.js'
-const colors = ['#1FA855', '#D3396D', '#0063CB', '#E37F00']
-export default function MessageBubble({ message, first = true, latency }) {
-  if (message.kind === 'system') return <div className="wa-date">{message.text}</div>
-  const outgoing = message.sender === 'user'
-  let meta = {}
-  try { meta = JSON.parse(message.meta_json || '{}') } catch { /* Decorative messages have no metadata. */ }
-  const voice = message.kind === 'voice' || (!outgoing && !!message.audio_url)
-  const image = message.kind === 'image'
-  const text = outgoing ? message.transcript ?? message.text : message.text
-  const time = message.time || (message.created_at ? new Date(message.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '10:42')
-  const senderColor = colors[[...(message.senderName || '')].reduce((n, c) => n + c.charCodeAt(0), 0) % colors.length]
-  return <motion.article {...bubbleMotion} transition={{ ...bubbleMotion.transition, x: { type: 'tween', duration: .4 } }} animate={message.kind === 'alert' ? { opacity: 1, scale: 1, y: 0, x: [0, -4, 4, -2, 0] } : bubbleMotion.animate} className={`wa-bubble ${outgoing ? 'wa-outgoing' : 'wa-incoming'} ${image ? 'wa-image-bubble' : ''} ${message.kind === 'alert' ? 'wa-alert' : ''}`} data-target={message.bubbleTarget}>
-    {first && <svg className="wa-tail" width="8" height="13" viewBox="0 0 8 13" aria-hidden="true"><path d="M0 0H8V13Z" fill={outgoing ? '#D9FDD3' : '#FFFFFF'} /></svg>}
-    {message.senderName && <div className="wa-sender" style={{ color: senderColor }}>{message.senderName}</div>}
-    {(message.forwarded || meta.forwarded_from) && <div className="wa-forwarded"><Icon name="forward" size={15} />Forwarded</div>}
-    {message.kind === 'alert' && <strong className="wa-alert-title"><Icon name="alert" size={16} />ALERT · Purchase update</strong>}
-    {voice && <VoiceNote message={message} />}
-    {image && <img className="wa-photo" src={`/img/${message.image}.webp`} alt={message.caption || message.image} width={240} height={message.image === 'invoice' ? 320 : 180} loading="lazy" />}
-    {message.kind === 'document' && <div className="wa-document"><span><Icon name="pdf" size={32} /><b>PDF</b></span><div><strong>Invoice_GS_1187.pdf</strong><small>1 page · PDF · 212 kB</small></div></div>}
-    {((voice && message.showTranscript !== false && text) || (!voice && text) || message.caption) && <p className={voice ? 'wa-transcript' : 'wa-text'} data-target={voice && outgoing ? 'transcript' : undefined}>{(message.caption || text || '').split(/(\s+)/).map((word, i) => <motion.span key={`${message.id}-${i}`} initial={{ opacity: voice ? 0 : 1 }} animate={{ opacity: 1 }} transition={{ delay: voice ? Math.min(i * .025, 1.2) : 0 }}>{word}</motion.span>)}</p>}
-    {message.kind === 'arrivals' && <div className="wa-arrivals"><strong>Aaj aur aane wale din</strong>{message.rows?.map(({ po, line }) => <div key={line.id}><b>{po.supplier}</b><span>{line.item} · {formatNumber(line.qty)} {line.unit}</span><small>{dayLabel(line.dispatch_date || line.due_date)} · {relativeDate(line.dispatch_date || line.due_date, message.today)} {line.eta_note} {line.vehicle_number && `· ${line.vehicle_number}`}</small></div>)}</div>}
-    <div className={`wa-meta ${image && !message.caption ? 'wa-meta-overlay' : ''}`}>{latency != null && <span className="wa-latency">{latency} ms</span>}<time>{time}</time>{outgoing && <Icon name="check" size={17} className={message.pending ? 'wa-ticks-grey' : 'wa-ticks'} />}</div>
-    {message.reactions && <div className="wa-reactions">😰 2</div>}
-  </motion.article>
+
+function DocumentPhoto({ src, label }) {
+  if (!src) return <div className="photo-placeholder"><Icon name="pdf" size={34} /><span>{label || 'Document photo'}</span></div>
+  return <img className="wa-photo" src={src} alt={label} />
 }
+export function MessageBubble({ message, capture, onDoc, sampleUrls, portrait = false }) {
+  if (message.kind === 'system') return <div className="wa-date">{message.text}</div>
+  const agent = ['bot', 'agent'].includes(message.sender)
+  const outgoing = message.chat_id === 'owner' ? !agent : agent
+  let meta = message.meta ?? message.meta_json ?? {}
+  if (typeof meta === 'string') { try { meta = JSON.parse(meta) } catch { meta = {} } }
+  const photo = message.photo || meta.image || meta.image_url
+  const Article = capture ? 'article' : motion.article
+  return <Article {...(capture ? {} : bubbleMotion)} data-kind={message.kind} data-message-id={message.id}
+    className={'wa-bubble ' + (outgoing ? 'wa-outgoing ' : 'wa-incoming ') + (message.kind === 'alert' ? 'wa-alert' : '')}>
+    <svg className="wa-tail" width="8" height="13" viewBox="0 0 8 13" aria-hidden="true"><path d="M0 0H8V13Z" fill={outgoing ? '#D9FDD3' : '#fff'} /></svg>
+    {message.kind === 'alert' && <strong className="wa-alert-title"><Icon name="alert" size={15} /> {portrait ? 'ध्यान दें' : 'ALERT'}</strong>}
+    {message.kind === 'pinned' && <strong className="summary-title"><Icon name="pin" size={15} /> {portrait ? 'आज का हिसाब' : 'Aaj ka hisaab'}</strong>}
+    {message.kind === 'image' || photo ? <DocumentPhoto src={photo} label={message.text} /> : message.kind === 'document' ?
+      <button className="wa-document" onClick={onDoc}><span><Icon name="pdf" size={26} /><b>PDF</b></span><div><strong>{message.text}</strong><small>1 page · PDF</small></div></button> : null}
+    {message.kind === 'voice' && <VoiceNote message={message} meta={meta} capture={capture} sampleUrls={sampleUrls}/>}
+    {message.kind !== 'document' && message.kind !== 'voice' && <p className="wa-text">{message.text?.split(/(\*[^*]+\*)/).map((part, i) => part.startsWith('*') ? <strong key={i}>{part.slice(1, -1)}</strong> : part)}</p>}
+    <div className="wa-meta">
+      {portrait && meta.sample && <small className="recording-label">Bundled v5 demo audio</small>}
+      {(photo || meta.source === 'structured upload') && <small className="upload-label">structured upload</small>}
+      {!portrait && <time>{message.time || '10:42'}</time>}
+      {outgoing && <Icon name="check" size={16} className={message.pending ? 'wa-ticks-grey' : 'wa-ticks'} />}
+    </div>
+  </Article>
+}
+export default MessageBubble

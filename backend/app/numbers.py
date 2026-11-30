@@ -137,10 +137,31 @@ _SPOKEN_PLATE = re.compile(
 )
 
 
+# A numeric plate may still contain joined or separated Devanagari letter names.
+_DEV_LETTER = "(?:" + "|".join(sorted(LETTER_DEV.values(), key=len, reverse=True)) + ")"
+_DEV_LETTER_RE = re.compile(_DEV_LETTER)
+_PLATE_LETTER = rf"(?:[a-z]|{_DEV_LETTER})"
+_PLATE_SEP = r"[\s,–-]*"
+_NUMERIC_PLATE = re.compile(
+    rf"(?<![\w\u0900-\u097f])({_PLATE_LETTER}{_PLATE_SEP}{_PLATE_LETTER}){_PLATE_SEP}"
+    rf"(\d{{1,2}}){_PLATE_SEP}({_PLATE_LETTER}(?:{_PLATE_SEP}{_PLATE_LETTER}){{0,2}}){_PLATE_SEP}"
+    rf"(\d(?:{_PLATE_SEP}\d){{3}})(?!\w)", re.I,
+)
+
+
+def _format_vehicle(match):
+    state, district, series, digits = (
+        re.sub(r"[\s,–-]", "", part) for part in match.groups()
+    )
+    def latin(group):
+        return _DEV_LETTER_RE.sub(lambda m: LETTER_ALIASES[m[0]], group).upper()
+    return f"{latin(state)}{district} {latin(series)} {digits}"
+
+
 def normalize_spoken(text: str) -> str:
     """Restore numbers and structured identifiers in Roman or Hindi STT output."""
     # Whisper can output Hindi numerals as well as Hindi number words.
-    text = text.translate(str.maketrans("०१२३४५६७८९", "0123456789"))
+    text = text.translate(str.maketrans("०१२३४५६७८९।॥", "0123456789  "))
     # Whisper joins spoken hundreds: चारसो अड़तालीस, चार हजार आठसो.
     text = FUSED_HUNDREDS_RE.sub(
         lambda match: match[1] + (" सौ" if match[2] in ("सौ", "सो") else " sau"), text,
@@ -153,8 +174,8 @@ def normalize_spoken(text: str) -> str:
         def pair(part):
             tokens = re.split(_SEP, part)
             values = [int(number_value(w)) for w in tokens]
-            if len(values) == 2 and values[0] == 0 and 0 <= values[1] <= 9:
-                return f"0{values[1]}"
+            if len(values) == 2 and all(0 <= digit <= 9 for digit in values):
+                return "".join(map(str, values))
             if len(values) == 1 and 0 <= values[0] < 100:
                 return f"{values[0]:02d}"
             return None
@@ -178,20 +199,12 @@ def normalize_spoken(text: str) -> str:
     text = re.sub(r"\b(\d+)\s*(?:by|bai|x|×|बाई)\s*(\d+)\b", r"\1x\2", text, flags=re.I)
     text = re.sub(r"(?<![\w\u0900-\u097f])(?:एम|em|m)\s*(\d+)\b", r"M\1", text, flags=re.I)
     text = re.sub(r"(?<=\d)\s+(?:तारीख|तारीख़|taareekh|tareekh|tarikh)\b", "", text, flags=re.I)
-    return text
+    return _NUMERIC_PLATE.sub(_format_vehicle, text)
 
 
 def vehicle_number(text: str) -> str | None:
-    text = re.sub(r"[-–,]", " ", text.upper())
-    # Permit speech transcripts to split the final four digits: "45 21".
-    match = re.search(
-        r"\b([A-Z]\s*[A-Z])\s*(\d{1,2})\s*((?:[A-Z]\s*){1,3})((?:\d\s*){4})(?!\d)", text
-    )
-    if not match:
-        return None
-    state, district, series, digits = match.groups()
-    state, series, digits = (re.sub(r"\s", "", part) for part in (state, series, digits))
-    return f"{state}{district} {series} {digits}"
+    match = _NUMERIC_PLATE.search(normalize_spoken(text))
+    return match[0] if match else None
 
 
 def hindi_number(n: int) -> str:

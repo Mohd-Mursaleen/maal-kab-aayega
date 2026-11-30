@@ -1,77 +1,174 @@
 import { useEffect, useRef, useState } from 'react'
-import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
-import useStory from './useStory.js'
-import StoryPhone from './StoryPhone.jsx'
-import Callouts from './Callouts.jsx'
-import ExtractionChips from './ExtractionChips.jsx'
-import LiveMic from './LiveMic.jsx'
-import POBoard from '../POBoard.jsx'
-import Icon from '../Icons.jsx'
-import { spring } from '../wa/motion.js'
-import { handleStoryKey } from './keyboard.js'
+import { flushSync } from 'react-dom'
+import { replayStory, frameAt } from './runner.js'
+import { rows } from './timeline.js'
 import { subtitleWindow } from './subtitles.js'
-import PanelPresence from './PanelPresence.js'
+import { endSound, narrate, pauseSound, playCue, prepareMedia, resumeSound, unlockAudio } from '../audio.js'
+import StoryPhone from './StoryPhone.jsx'
+import Icon from '../Icons.jsx'
+import { avatarUrl } from '../wa/Avatar.jsx'
 import './story.css'
-const WIDTH = 1600, HEIGHT = 900
-function useStageScale() {
-  const [scale, setScale] = useState(() => Math.min(window.innerWidth / WIDTH, window.innerHeight / HEIGHT))
-  useEffect(() => { const resize = () => setScale(Math.min(window.innerWidth / WIDTH, window.innerHeight / HEIGHT)); window.addEventListener('resize', resize); return () => window.removeEventListener('resize', resize) }, [])
+
+export function useStageScale(width, height) {
+  const measure = () => Math.min(window.innerWidth / width, window.innerHeight / height)
+  const [scale, setScale] = useState(measure)
+  useEffect(() => {
+    const resize = () => setScale(measure())
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [width, height])
   return scale
 }
-export default function Story() {
-  const story = useStory()
-  const stage = useRef(null)
-  const scale = useStageScale()
-  const [mic, setMic] = useState(false)
-  const [panelRevision, setPanelRevision] = useState(0)
-  const resumeAfterMic = useRef(false)
-  const chapter = story.chapters[story.chapterIndex]
-  const ready = ['ready', 'loading'].includes(story.status)
-  const visible = Object.entries(story.phones).filter(([, p]) => p.visible).sort((a, b) => (a[1].side === 'right' ? 1 : 0) - (b[1].side === 'right' ? 1 : 0))
-  const pair = visible.length + (story.board.show ? 1 : 0) > 1
-  useEffect(() => setMic(false), [story.chapterIndex])
-  useEffect(() => {
-    const key = (event) => handleStoryKey(event, story, { mic, ready })
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  }, [story, mic, ready])
-  const busy = story.navigating || ready
-  const subtitle = story.subtitle?.text ? subtitleWindow(story.subtitle.text, story.subtitle.progress) : null
-  const openMic = () => {
-    if (story.health?.demo_mode || !chapter.expected || busy) return
-    resumeAfterMic.current = story.status !== 'paused'
-    story.pause() // Pause synchronously, before the panel mounts or permission is requested.
-    setMic(true)
+
+async function prepareCaptureImages(story, phoneOnly) {
+  if (!window.Image.prototype.decode) return
+  const images = new Set(['/img/wa-doodle.webp', '/img/docs/weigh-slip.webp', ...['bot', 'gupta', 'sharma', 'store'].map(avatarUrl)])
+  if (!phoneOnly) for (const row of rows) images.add('/img/scenes/' + row.scene + '.webp')
+  for (const { result } of story.turns) {
+    const photo = result.record?.image || result.message?.meta?.image
+    if (photo) images.add(photo)
   }
-  const closeMic = () => { setMic(false); if (resumeAfterMic.current) story.resume() }
-  return <MotionConfig reducedMotion="user"><main className={`story-viewport ${story.status === 'paused' ? 'story-paused' : ''}`}>
-    <div className="stage" ref={stage} role="region" aria-label="Demo story" style={{ transform: `translate(-50%, -50%) scale(${scale})` }}>
-      <header className="story-top"><a className="story-brand" href="/" aria-label="Maal Kab Aayega home"><img src="/img/av-bot.webp" alt="" width="28" height="28" /><strong>Maal Kab Aayega</strong></a><div className="story-factory">Shree Auto Components, Pune <span>·</span> Friday, 10:42</div></header>
-      <nav className="chapter-progress" aria-label="Story chapters">{story.chapters.map((c, i) => <div key={c.id} className={`${i === story.chapterIndex ? 'active' : ''} ${i < story.chapterIndex ? 'done' : ''}`} aria-current={i === story.chapterIndex ? 'step' : undefined}><span>{i < story.chapterIndex ? <Icon name="check" size={11} /> : ''}</span><b>{c.title}</b></div>)}</nav>
-      <div className={`story-scene ${pair ? 'is-pair' : ''} ${story.title ? 'is-dimmed' : ''}`}>
-        <PanelPresence onExitComplete={() => setPanelRevision((revision) => revision + 1)}>
-          {visible.map(([id, phone]) => <motion.div layout="position" transition={spring} key={id} className={`story-phone story-phone-${id}`} initial={{ opacity: 0, x: 48 }} animate={{ opacity: story.title ? .3 : 1, x: 0 }} exit={{ opacity: 0, x: -48 }}><StoryPhone id={id} phone={phone} inbox={story.inbox} pinned={story.data?.pinned} /></motion.div>)}
-          {story.board.show && <motion.div layout="position" key="board" className={`story-board-wrap ${story.board.full ? 'board-full' : ''}`} initial={{ opacity: 0, x: 48 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 48 }} transition={spring}><POBoard pos={story.data?.pos} today={story.data?.demo_today} highlight={story.board.highlight} flashes={story.flashes} />{story.closing && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="story-end"><p>Whisper large v3 on Groq · LLM extraction with rule fallback · Sarvam Bulbul Hindi voice · runs with <code>docker compose up</code></p><div><button className="story-button" onClick={story.restart}>Replay ↺</button><a className="story-button primary" href="/play">Try it yourself →</a></div></motion.div>}</motion.div>}
-        </PanelPresence>
-      </div>
-      <AnimatePresence>{story.board.tab && !story.board.show && <motion.div key="board-tab" className="story-board-tab" initial={{ opacity: 0, x: 48 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 48 }}><Icon name="truck" size={22} /><span>PO<br />board</span><i /></motion.div>}</AnimatePresence>
-      <AnimatePresence>{story.title && <motion.div className="story-title-reveal" key="title" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><motion.img initial={{ scale: .6 }} animate={{ scale: 1 }} transition={spring} src="/img/av-bot.webp" alt="Maal Kab Aayega bot" width="96" height="96" /><h1>Maal Kab Aayega</h1><p>The bot that listens to supplier voice notes<br />and keeps every PO updated.</p></motion.div>}</AnimatePresence>
-      <aside className="story-narration" aria-label="Chapter narration">
-        <div className="story-chapter-label">{String(story.chapterIndex + 1).padStart(2, '0')} / 09 <span>{chapter.title}</span></div>
-        <div className="story-caption" aria-live="polite" aria-atomic="true"><AnimatePresence mode="wait"><motion.div key={story.caption.text} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: .16 }}><h2>{story.caption.text}</h2><p>{story.caption.sub}</p></motion.div></AnimatePresence></div>
-        <ExtractionChips chips={story.chips} stageRef={stage} />
-        {subtitle && <div className="story-subtitle" aria-live="off"><small>Live subtitles</small><p>{subtitle.words.map((word, i) => <span key={i} className={i === subtitle.current ? 'spoken' : ''} aria-current={i === subtitle.current ? 'true' : undefined}>{word} </span>)}</p></div>}
-      </aside>
-      <Callouts callouts={story.callouts} stageRef={stage} chapterIndex={story.chapterIndex} layoutKey={`${pair}-${story.chips.length}-${story.board.show}-${scale}-${panelRevision}`} />
-      <footer className="story-bottom">
-        <div className="story-controls"><div className="story-control-row"><button className="story-button" disabled={busy || story.chapterIndex === 0} onClick={story.back}>← Peeche</button><button className="story-button" disabled={busy || story.status === 'ended'} onClick={story.status === 'paused' ? story.resume : story.pause}>{story.status === 'paused' ? 'Resume ▶' : 'Pause ⏸'}</button><button className="story-button primary" disabled={busy || story.status === 'ended'} onClick={story.next}>{story.navigating ? 'Finishing…' : 'Aage →'}</button></div>
-          <div className="story-control-row secondary-row"><button className="auto-toggle" role="switch" aria-checked={story.auto} aria-label="Auto advance story" onClick={() => story.setAuto(!story.auto)}><i />Auto</button><button className={`mic-override ${story.health?.demo_mode ? 'mic-disabled' : ''}`} aria-disabled={!!story.health?.demo_mode || !chapter.expected || busy} onClick={openMic}>{story.health?.demo_mode ? 'mic: key not set, using sample' : 'Speak it yourself 🎤'}</button><a href="/play" className="story-play-link">Try it yourself</a></div>
-          <div className="keyboard-hint">← → chapters <span>·</span> Space pause <span>·</span> A auto <span>·</span> R replay</div>
-        </div>
-      </footer>
-      <AnimatePresence>{mic && chapter.expected && !story.health?.demo_mode && <LiveMic chapter={chapter} onClose={closeMic} onSend={(blob) => { setMic(false); story.live(blob) }} />}</AnimatePresence>
-      {story.toast && <div className="story-toast" role="alert">{story.toast}</div>}
-      <AnimatePresence>{ready && <motion.div className="story-start-overlay" exit={{ opacity: 0 }}><section className="story-start-card" role="dialog" aria-modal="true" aria-label="Start demo"><img src="/img/av-bot.webp" alt="Maal Kab Aayega bot" width="88" height="88" /><span className="start-kicker">A FACTORY’S DAY, IN VOICE NOTES</span><h1>Maal Kab Aayega</h1><p>Factory POs from WhatsApp voice notes.<br />Watch the demo.</p><button className="story-start-button" onClick={story.start} disabled={story.status === 'loading'}>{story.status === 'loading' ? 'Preparing the factory…' : 'Start demo ▶'}</button><span className="story-mode"><i />{story.health ? story.health.demo_mode ? 'demo mode (no API key)' : 'live: Whisper + LLM' : 'Connecting to the demo'}</span><a href="/play">Or try it yourself</a></section></motion.div>}</AnimatePresence>
-    </div>
-  </main></MotionConfig>
+  await Promise.all([...images].map(async src => {
+    const image = new Image()
+    image.src = src
+    await image.decode().catch(() => {})
+  }))
+  await document.fonts?.ready
+}
+
+const opening = { row: 1, elapsed: 0, duration: rows[0].target, screen: 'chat', chat: 'owner', messages: {}, cards: [], t: 0 }
+export default function Story({ capture, phoneOnly }) {
+  const [story, setStory] = useState(null)
+  const [time, setTime] = useState(0)
+  const [status, setStatus] = useState(capture ? 'loading' : 'ready')
+  const [error, setError] = useState('')
+  const playhead = useRef(0), audio = useRef(null), loading = useRef(false), mounted = useRef(false)
+  const scale = useStageScale(phoneOnly ? 1080 : 1920, phoneOnly ? 1920 : 1080)
+  const state = story ? frameAt(story, time) : opening
+  const row = rows[state.row - 1]
+  const playing = status === 'playing'
+
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  useEffect(() => {
+    if (!capture) return
+    let active = true
+    window.__storyReady = false
+    replayStory().then(async model => {
+      await prepareCaptureImages(model, phoneOnly)
+      if (!active) return
+      flushSync(() => { setStory(model); setTime(0); setStatus('paused') })
+      const { timeline, ...evidence } = model
+      window.__storyEvidence = evidence
+      window.__storyTimeline = timeline
+      window.__seek = seconds => {
+        if (!Number.isFinite(seconds)) throw new TypeError('Seek time must be finite seconds.')
+        flushSync(() => setTime(Math.min(model.timeline.total_s, Math.max(0, seconds))))
+      }
+      window.__storyReady = true
+    }).catch(e => { if (active) { setError(e.message); setStatus('error') } })
+    return () => {
+      active = false
+      delete window.__seek
+      delete window.__storyReady
+      delete window.__storyEvidence
+      delete window.__storyTimeline
+    }
+  }, [capture, phoneOnly])
+
+  async function start(initialRow = 1) {
+    if (capture || loading.current) return
+    loading.current = true
+    unlockAudio()
+    setError('')
+    setStatus('loading')
+    try {
+      const model = await replayStory()
+      if (!mounted.current) return
+      const buffers = await prepareMedia(model.clips)
+      if (!mounted.current) return
+      audio.current = buffers
+      setStory(model)
+      playhead.current = model.timeline.rows[initialRow - 1].start
+      setTime(playhead.current)
+      setStatus('playing')
+    } catch (e) {
+      if (mounted.current) { setError(e.message); setStatus('error') }
+    } finally { loading.current = false }
+  }
+  function pauseOrPlay() {
+    if (!story || status === 'ended' || status === 'error') return start()
+    if (!playing) unlockAudio()
+    setStatus(playing ? 'paused' : 'playing')
+  }
+  function goto(id) {
+    if (!Number.isInteger(id) || id < 1 || id > rows.length) return
+    if (!story) return start(id)
+    playhead.current = story.timeline.rows[id - 1].start
+    setTime(playhead.current)
+    if (!playing) setStatus('paused')
+  }
+  useEffect(() => {
+    if (capture || !playing || !story) return
+    let last = performance.now(), frame, part, previousTime = null
+    resumeSound(audio.current.pad)
+    function advance(now) {
+      const from = playhead.current
+      const t = Math.min(story.timeline.total_s, from + (now - last) / 1000)
+      const clip = story.clips.find(c => t >= c.start && t < c.end)
+      if (clip !== part || from !== previousTime) {
+        narrate(audio.current.voices.get(clip?.url), clip ? t - clip.start : 0)
+        part = clip
+      }
+      for (const cue of story.timeline.sfx) {
+        if ((cue.t > from || (from !== previousTime && cue.t === from)) && cue.t <= t) playCue(cue.sound)
+      }
+      playhead.current = previousTime = t
+      setTime(t)
+      last = now
+      if (t === story.timeline.total_s) { setStatus('ended'); return }
+      frame = requestAnimationFrame(advance)
+    }
+    advance(last)
+    return () => { cancelAnimationFrame(frame); pauseSound() }
+  }, [capture, playing, story])
+  useEffect(() => {
+    if (!capture) return () => endSound()
+  }, [capture])
+  useEffect(() => {
+    if (capture) return
+    function press(e) {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || status === 'loading') return
+      if (e.code === 'Space') { e.preventDefault(); pauseOrPlay() }
+      if (e.key === 'ArrowRight') goto(row.id + 1)
+      if (e.key === 'ArrowLeft') goto(row.id - 1)
+      if (e.key.toLowerCase() === 'r') start()
+    }
+    window.addEventListener('keydown', press)
+    window.__story = { row: row.id, status, goto, play: () => { if (!playing) pauseOrPlay() }, pause: () => { if (playing) setStatus('paused') } }
+    return () => { window.removeEventListener('keydown', press); delete window.__story }
+  })
+  const caption = state.caption
+  const subtitle = caption && subtitleWindow(caption.text, (time - caption.t_start) / (caption.t_end - caption.t_start), 8)
+  return <main className={'story-viewport' + (capture ? ' capture' : '')}><div className={'stage' + (phoneOnly ? ' phone-only' : '')}
+    data-time={state.t} data-row={state.row} data-layout={phoneOnly ? 'phone' : 'world'} style={{ transform: 'translate(-50%, -50%) scale(' + scale + ')' }}>
+    {!phoneOnly && <><div className="world"><div className="scene-layer">
+      {row.id > 1 && state.elapsed < .4 && <img className="scene-img" alt="" src={'/img/scenes/' + rows[row.id - 2].scene + '.webp'} style={{ transform: 'scale(1.06)' }}/>}
+      <img className="scene-img" alt="" src={'/img/scenes/' + row.scene + '.webp'}
+      style={{ opacity: row.id > 1 ? Math.min(1, state.elapsed / .4) : 1, transform: 'scale(' + (1 + .06 * state.elapsed / state.duration) + ')' }}/></div></div>
+      <div className="world-desk"><span className="location-dot"/> Pune <i/> Verma ji ki factory</div></>}
+    <div className="phone-position"><StoryPhone state={{ ...state, capture }}/></div>
+    {!phoneOnly && (status === 'ready' || state.title) && <div className="title-block"><h1>Maal Kab<br/> Aayega<span>.</span></h1>
+      {status === 'ready' && <button className="start" onClick={() => start()}><Icon name="play" size={18}/> Start</button>}</div>}
+    {error && <div className="title-block"><p role="alert">{error}</p>{!capture && <button className="start" onClick={() => start()}>Retry</button>}</div>}
+    {!phoneOnly && subtitle && <div className="caption-zone"><p className="caption">{subtitle.words.slice(0, subtitle.current + 1).join(' ')}</p></div>}
+    {!capture && <><div className="transport"><div className="transport-text"><span>{state.row} / {rows.length}</span><b>{row.title}</b></div>
+      {status === 'loading' && <span role="status">Loading…</span>}
+      {story && status !== 'loading' && <div className="transport-buttons"><button aria-label="Previous row" disabled={row.id === 1} onClick={() => goto(row.id - 1)}>←</button>
+        <button aria-label={playing ? 'Pause' : status === 'ended' ? 'Replay' : 'Resume'} onClick={pauseOrPlay}><Icon name={playing ? 'pause' : 'play'} size={16}/></button>
+        <button aria-label="Next row" disabled={row.id === rows.length} onClick={() => goto(row.id + 1)}>→</button></div>}
+      <a href="/play">Free play ↗</a></div><div className="progress-line"><i style={{ transform: 'scaleX(' + (story ? time / story.timeline.total_s : 0) + ')' }}/></div></>}
+  </div></main>
 }

@@ -7,4 +7,15 @@
 **/*.pyc
 **/.venv
 **/.pytest_cache
-backend/data/*.db
+backend/data/
+frontend/public/audio/
+frontend/public/music/
+frontend/public/sfx/
+frontend/public/img/
+backend/media/release/
+backend/media/sarvam/
+backend/media/tts/
+backend/tests/
+backend/scripts/
+docs/
+PRODUCT-HANDOFF.txt

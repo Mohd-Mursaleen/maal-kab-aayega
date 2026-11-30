@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "mock": "node scripts/mock-server.mjs",
+    "check:story": "node scripts/check-story.mjs",
+    "build": "vite build",
+    "test": "node --test scripts/*.test.mjs"
   },
   "dependencies": {
     "framer-motion": "^12.43.0",
@@ -14,6 +17,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "6.3.0",
+    "jsdom": "^26.1.0",
     "vite": "8.4.0"
   }
 }
