@@ -64,7 +64,7 @@ def run():
     assert nuts['status']!='received'
     assert state['dispatch_requests'][0]['promised_date']
     assert state['dispatch_requests'][0]['promise_message_id']
-    assert any('बिल' in m['text'] for m in state['messages'] if m['chat_id']=='gupta' and m['sender']=='agent')
+    assert any('bill' in m['text'].lower() for m in state['messages'] if m['chat_id']=='gupta' and m['sender']=='agent')
     assert call(b,'/api/workshop/state')['messages']==fresh['messages']
     post(b,'reset')
     assert coil(call(a,'/api/workshop/state'))['received_qty']==2000
