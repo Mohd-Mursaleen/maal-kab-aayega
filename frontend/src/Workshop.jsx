@@ -17,7 +17,7 @@ const isTestDom = () =>
 function sfx(name, volume = 0.5) {
   if (typeof window === "undefined" || !window.Audio || isTestDom()) return;
   try {
-    const audio = new window.Audio("/chat-sfx/" + name + ".mp3");
+    const audio = new window.Audio("/sfx/" + name + ".mp3");
     audio.volume = volume;
     audio.play()?.catch?.(() => {});
   } catch {

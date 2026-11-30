@@ -1,0 +1,324 @@
+/* ---- Opening intro (about 8s) ---- */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: #21483f;
+  color: #fffcf3;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  transition: transform 0.7s cubic-bezier(0.7, 0, 0.2, 1),
+    border-radius 0.7s ease;
+}
+.intro-leave {
+  transform: translateY(-104%);
+  border-bottom-left-radius: 50% 12vh;
+  border-bottom-right-radius: 50% 12vh;
+}
+/* Light (cream) wipes out from Munshi */
+.intro-light {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(#182e2912 1px, transparent 1px) 0 0 / 22px 22px,
+    #f8f2e6;
+  clip-path: circle(0% at 50% 40%);
+  animation: intro-light 0.9s cubic-bezier(0.65, 0, 0.35, 1) 2.3s forwards;
+}
+@keyframes intro-light {
+  to {
+    clip-path: circle(150% at 50% 40%);
+  }
+}
+.intro-stage {
+  position: relative;
+  width: min(1080px, 90vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.intro-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  animation: intro-head-up 0.9s cubic-bezier(0.65, 0, 0.35, 1) 2.3s both;
+}
+@keyframes intro-head-up {
+  from {
+    transform: translateY(22vh) scale(1.45);
+  }
+  to {
+    transform: none;
+  }
+}
+.intro-mascot {
+  width: 96px;
+  height: 96px;
+  opacity: 0;
+  animation: intro-arrive 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) 0.35s forwards,
+    intro-bob 2.4s ease-in-out 1.4s infinite;
+  filter: drop-shadow(0 12px 18px #0003);
+}
+@keyframes intro-arrive {
+  0% {
+    opacity: 0;
+    transform: translateY(-60px) rotate(-18deg) scale(0.4);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-4deg) scale(1);
+  }
+}
+@keyframes intro-bob {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -6px;
+  }
+}
+.intro-word {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+.intro-name {
+  font-size: clamp(44px, 6vw, 76px);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  opacity: 0;
+  animation: intro-rise 0.6s ease 1.05s forwards,
+    intro-ink 0.5s ease 2.55s forwards;
+}
+.intro-tag {
+  margin-top: 8px;
+  font-size: clamp(14px, 1.4vw, 18px);
+  opacity: 0;
+  color: #e4bc78;
+  animation: intro-rise 0.6s ease 1.45s forwards,
+    intro-tag-ink 0.5s ease 2.55s forwards;
+}
+@keyframes intro-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes intro-ink {
+  to {
+    color: #182e29;
+  }
+}
+@keyframes intro-tag-ink {
+  to {
+    color: #536556;
+  }
+}
+.intro-lead {
+  margin: 40px 0 22px;
+  font-size: 14px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-family: "Space Mono", ui-monospace, monospace;
+  color: #ae593e;
+  opacity: 0;
+  animation: intro-rise 0.5s ease 3.25s forwards;
+}
+.intro-lead span {
+  color: #536556;
+}
+.intro-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  width: 100%;
+  color: #182e29;
+  text-align: left;
+}
+.intro-cards li {
+  background: #fffcf3;
+  border: 1px solid #d8ddc5;
+  border-radius: 20px;
+  padding: 22px 22px 24px;
+  box-shadow: 0 24px 44px -26px #182e2980;
+  opacity: 0;
+  animation: intro-card 0.6s cubic-bezier(0.34, 1.4, 0.64, 1)
+    calc(3.6s + var(--i) * 0.65s) forwards;
+}
+.intro-cards li.alert {
+  border-color: #ae593e66;
+}
+@keyframes intro-card {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.intro-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: #21483f;
+  margin-bottom: 16px;
+}
+.alert .intro-icon {
+  background: #ae593e;
+}
+.intro-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: #fffcf3;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.intro-cards q {
+  display: inline-block;
+  quotes: none;
+  background: #21483f;
+  color: #fffcf3;
+  padding: 7px 12px;
+  border-radius: 14px 14px 4px 14px;
+  font-size: 14px;
+  margin-bottom: 14px;
+}
+.alert q {
+  background: #f3dcd2;
+  color: #963f29;
+  font-weight: 500;
+  border-radius: 14px 14px 14px 4px;
+}
+.intro-cards strong {
+  display: block;
+  font-size: 20px;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+.intro-cards p {
+  margin: 0;
+  color: #536556;
+  line-height: 1.55;
+  font-size: 15px;
+}
+.intro-skip {
+  position: absolute;
+  right: 28px;
+  bottom: 28px;
+  background: transparent;
+  border: 1px solid #fffcf355;
+  color: #fffcf3;
+  border-radius: 999px;
+  padding: 9px 16px;
+  font-size: 13px;
+  cursor: pointer;
+  animation: intro-ink 0.5s ease 2.55s forwards,
+    intro-skip-border 0.5s ease 2.55s forwards;
+}
+@keyframes intro-skip-border {
+  to {
+    border-color: #182e2933;
+  }
+}
+.intro-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: #e4bc78;
+  transform-origin: left;
+  transform: scaleX(0);
+  animation: intro-progress 8.2s linear forwards;
+}
+@keyframes intro-progress {
+  to {
+    transform: scaleX(1);
+  }
+}
+@media (max-width: 760px) {
+  .intro-stage {
+    width: 88vw;
+  }
+  .intro-mascot {
+    width: 64px;
+    height: 64px;
+  }
+  .intro-head {
+    gap: 12px;
+  }
+  .intro-lead {
+    margin: 24px 0 14px;
+    font-size: 11px;
+  }
+  .intro-lead span {
+    display: none;
+  }
+  .intro-cards {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .intro-cards li {
+    padding: 14px 16px;
+    display: grid;
+    grid-template-columns: 36px 1fr;
+    column-gap: 12px;
+    align-items: start;
+  }
+  .intro-icon {
+    width: 36px;
+    height: 36px;
+    margin: 0;
+    grid-row: span 3;
+  }
+  .intro-cards q {
+    justify-self: start;
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+  .intro-cards strong {
+    font-size: 16px;
+    margin-bottom: 2px;
+  }
+  .intro-cards p {
+    font-size: 13px;
+  }
+  .intro-skip {
+    right: 16px;
+    bottom: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro *,
+  .intro-light {
+    animation-duration: 0.01s !important;
+    animation-delay: 0s !important;
+  }
+}
+
+/* Hold the home hero's own animations until the intro lifts */
+body.intro-on .home .bubble,
+body.intro-on .home,
+body.intro-on .live-dot {
+  animation-play-state: paused;
+}
